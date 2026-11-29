@@ -3,6 +3,7 @@
 // scoped shims provided by useLegacyScript (see src/legacy/useLegacyScript.js).
 import { deleteAdminFeePlan, loadAdminFeePlans, saveAdminFeePlan } from '../../services/feePlanApi';
 import { loadAdminCatalog } from '../../services/questionBankApi';
+import { requestAdminConfirmation } from '../../services/adminConfirmation';
 
 export default function init(document, window, parent, setTimeout, setInterval) {
 const DAY_MS = 86400000;
@@ -136,7 +137,7 @@ const DAY_MS = 86400000;
       toast.textContent = message;
       toast.classList.add("is-visible");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 2800);
+      toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 5000);
     }
     function syncQuestionBankProducts() {
       let questionBankProducts;
@@ -831,7 +832,7 @@ const DAY_MS = 86400000;
         renderFees(); renderChart();
         showToast(`${savedPlan.name} is now ${savedPlan.status.toLowerCase()}.`);
       } else if (button.dataset.action === "delete-fee") {
-        if (!window.confirm(`Delete ${plan.name} and its pricing rows?`)) return;
+        if (!await requestAdminConfirmation(`Delete ${plan.name} and its pricing rows?`)) return;
         try {
           await deleteAdminFeePlan(plan.id, window);
         } catch (error) {

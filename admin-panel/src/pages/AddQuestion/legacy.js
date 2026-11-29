@@ -466,6 +466,7 @@ export default async function init(document, window) {
         showAdminToast('The question could not be saved. Remove an image or use smaller images, then try again.');
         return;
       }
+      if (!isEditing) showAdminToast('Task Successfully Completed', 'success');
       try {
         const tests = JSON.parse(window.sessionStorage.getItem('fmge-question-bank-tests') || '[]');
         const subjects = JSON.parse(window.sessionStorage.getItem('fmge-question-bank-subjects') || '[]');

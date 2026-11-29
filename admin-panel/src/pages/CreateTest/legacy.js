@@ -403,13 +403,15 @@ export default async function init(document, window) {
       return;
     }
     let subject = subjects.find(item => item.productId === currentProductId && item.name.toLowerCase() === subjectName.toLowerCase());
+    const isNewSubject = !subject;
     if (!subject) {
       subject = { id: makeId(), productId: currentProductId, name: subjectName, topics: [], topicIcons: {}, supportsTopics: useTopic };
       subjects.push(subject);
     }
     if (!subject.topicIcons || typeof subject.topicIcons !== 'object' || Array.isArray(subject.topicIcons)) subject.topicIcons = {};
     subject.supportsTopics = useTopic;
-    if (useTopic && !subject.topics.some(topic => topic.toLowerCase() === topicName.toLowerCase())) {
+    const isNewTopic = useTopic && !subject.topics.some(topic => topic.toLowerCase() === topicName.toLowerCase());
+    if (isNewTopic) {
       subject.topics.push(topicName);
       subject.topics.sort((left, right) => left.localeCompare(right));
     }
@@ -424,6 +426,7 @@ export default async function init(document, window) {
         showAdminToast('The topic was not saved to the shared database. ' + error.message);
         return;
       }
+      if (isNewSubject || isNewTopic) showAdminToast('Task Successfully Completed', 'success');
       const query = new URLSearchParams({ productId: currentProductId, product: product, subject: subjectName });
       if (topicName) query.set('topic', topicName);
       navigate('fmge-question-bank?' + query.toString());
@@ -472,6 +475,7 @@ export default async function init(document, window) {
       showAdminToast('The test was not saved to the shared database. ' + error.message);
       return;
     }
+    if (isNewSubject || isNewTopic) showAdminToast('Task Successfully Completed', 'success');
     const query = new URLSearchParams({ productId: currentProductId, product: product, subject: subjectName });
     if (topicName) query.set('topic', topicName);
     navigate('fmge-question-bank?' + query.toString());

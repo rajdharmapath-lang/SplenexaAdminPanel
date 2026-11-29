@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import Sidebar from './components/Sidebar';
+import AdminConfirmation from './components/AdminConfirmation';
 import ToastNotification from './components/ToastNotification';
 import { AdminSessionProvider } from './context/AdminSessionContext';
 import { DEFAULT_ROUTE, PAGES, navigate, normalizeLegacyHashRoute, routeFromLocation } from './routes';
@@ -237,6 +238,7 @@ export default function App() {
     <AdminSessionProvider value={{ user, onLogout: handleLogout, logoutPending }}>
       <>
         <ToastNotification />
+        <AdminConfirmation />
         <Sidebar route={route} onNavigate={navigate} />
         {/* page-frame is the size container for @container rules and the containing block for the
             pages' fixed overlays; page-scroller is the scroll area (same layout as the old iframe). */}

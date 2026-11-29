@@ -3,6 +3,7 @@ import { loadAdminCatalog, saveAdminCatalog } from '../../services/questionBankA
 import { navigate } from '../../routes';
 import { normalizeBootstrapIcon, normalizeIconValue, normalizeImageUrl } from '../../utils/iconValue';
 import { showAdminToast } from '../../services/adminToast';
+import { requestAdminConfirmation } from '../../services/adminConfirmation';
 
 export default async function init(document, window) {
   const productStorageKey = 'fmge-question-bank-products';
@@ -138,10 +139,13 @@ export default async function init(document, window) {
     window.sessionStorage.setItem(subjectStorageKey, JSON.stringify(subjects));
     window.sessionStorage.setItem(questionStorageKey, JSON.stringify(questions));
     window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
-    saveAdminCatalog({ products: products, subjects: subjects, questions: questions, tests: tests, deletions: deletions || {} }, window).catch(function (error) {
-      console.error('Could not save the Question Bank catalog to the backend.', error);
-      showAdminToast('The Question Bank change was not saved to the shared database. ' + error.message);
-    });
+    return saveAdminCatalog({ products: products, subjects: subjects, questions: questions, tests: tests, deletions: deletions || {} }, window)
+      .then(function () { return true; })
+      .catch(function (error) {
+        console.error('Could not save the Question Bank catalog to the backend.', error);
+        showAdminToast('The Question Bank change was not saved to the shared database. ' + error.message);
+        return false;
+      });
   }
   function syncTestQuestionCounts(skipSave) {
     let hasChanges = false;
@@ -543,7 +547,7 @@ export default async function init(document, window) {
     }
     renderProductIconPreview();
   });
-  document.getElementById('save-product').addEventListener('click', function () {
+  document.getElementById('save-product').addEventListener('click', async function () {
     const nameInput = document.getElementById('product-name');
     const iconCodeInput = document.getElementById('product-icon-code');
     const iconBootstrapClass = normalizeBootstrapIcon(iconCodeInput.value);
@@ -583,6 +587,7 @@ export default async function init(document, window) {
       iconBootstrapClass: iconBootstrapClass,
       showIcon: document.getElementById('product-icon-enabled').checked
     };
+    const isNewProduct = !editingProductId;
     if (editingProductId) {
       const oldName = products.find(function (product) { return product.id === editingProductId; })?.name;
       products = products.map(function (product) { return product.id === editingProductId ? productData : product; });
@@ -594,11 +599,12 @@ export default async function init(document, window) {
     } else {
       products.push(productData);
     }
-    persistCatalog();
+    const savePromise = persistCatalog();
     closeProductDialog();
     renderProducts();
+    if (isNewProduct && await savePromise) showAdminToast('Task Successfully Completed', 'success');
   });
-  productList.addEventListener('click', function (event) {
+  productList.addEventListener('click', async function (event) {
     const menuToggle = event.target.closest('.product-actions-toggle');
     if (menuToggle) {
       const menu = menuToggle.nextElementSibling;
@@ -622,7 +628,7 @@ export default async function init(document, window) {
     if (remove) {
       remove.closest('.product-action-menu').hidden = true;
       const product = products.find(function (item) { return item.id === remove.dataset.productId; });
-      if (!product || !window.confirm('Delete "' + product.name + '" and all its subjects, topics, questions, and tests?')) return;
+      if (!product || !(await requestAdminConfirmation('Delete "' + product.name + '" and all its subjects, topics, questions, and tests?'))) return;
       const removedSubjects = subjects.filter(function (subject) { return subject.productId === product.id; });
       const removedSubjectNames = removedSubjects.map(function (subject) { return subject.name; });
       const deletedQuestionIds = questions.filter(function (question) {
@@ -693,7 +699,7 @@ export default async function init(document, window) {
     event.target.setCustomValidity('');
     renderTopicIconPreview(event.target.value);
   });
-  document.getElementById('save-create-subject').addEventListener('click', function () {
+  document.getElementById('save-create-subject').addEventListener('click', async function () {
     const input = document.getElementById('new-subject-name');
     const topicIconInput = document.getElementById('topic-icon-code');
     const topicIconValue = normalizeIconValue(topicIconInput.value);
@@ -756,13 +762,15 @@ export default async function init(document, window) {
       closeNameDialog();
       return;
     }
-    if (!subjects.some(function (subject) { return subject.productId === currentProductId && subject.name.toLowerCase() === name.toLowerCase(); })) subjects.push({ id: createId(), productId: currentProductId, name: name, topics: [] });
-    persistCatalog();
+    const isNewSubject = !subjects.some(function (subject) { return subject.productId === currentProductId && subject.name.toLowerCase() === name.toLowerCase(); });
+    if (isNewSubject) subjects.push({ id: createId(), productId: currentProductId, name: name, topics: [] });
+    const savePromise = persistCatalog();
     renderSubjects();
     closeNameDialog();
+    if (isNewSubject && await savePromise) showAdminToast('Task Successfully Completed', 'success');
   });
 
-  subjectList.addEventListener('click', function (event) {
+  subjectList.addEventListener('click', async function (event) {
     const menuToggle = event.target.closest('.category-actions-toggle');
     if (menuToggle) {
       const menu = menuToggle.nextElementSibling;
@@ -784,7 +792,7 @@ export default async function init(document, window) {
     if (deleteSubject) {
       const index = Number(deleteSubject.dataset.subjectIndex);
       const subject = subjects[index];
-      if (subject && window.confirm('Delete "' + subject.name + '" and its topics, questions, and tests?')) {
+      if (subject && await requestAdminConfirmation('Delete "' + subject.name + '" and its topics, questions, and tests?')) {
         const deletedQuestionIds = questions.filter(function (question) {
           return String(question.productId) === String(currentProductId) && question.subject === subject.name;
         }).map(function (question) { return String(question.id); });
@@ -835,7 +843,8 @@ export default async function init(document, window) {
         subject.topicIcons[clonedTopic] = subject.topicIcons[sourceTopic];
       }
       questions = questions.concat(clonedQuestions);
-      persistCatalog();
+      const saved = await persistCatalog();
+      if (saved) showAdminToast('Task Successfully Completed', 'success');
       renderTopics(subjectIndex);
       return;
     }
@@ -844,7 +853,7 @@ export default async function init(document, window) {
       const subject = subjects[Number(subjectView.dataset.subjectIndex)];
       const topicIndex = Number(deleteTopic.dataset.topicIndex);
       const topic = subject && subject.topics[topicIndex];
-      if (topic && window.confirm('Delete "' + topic + '" and its questions and tests?')) {
+      if (topic && await requestAdminConfirmation('Delete "' + topic + '" and its questions and tests?')) {
         const deletedQuestionIds = questions.filter(function (question) {
           return String(question.productId) === String(currentProductId) && question.subject === subject.name && question.topic === topic;
         }).map(function (question) { return String(question.id); });
@@ -917,7 +926,7 @@ export default async function init(document, window) {
       });
       renderQuestions(subject.name, topicName);
       persistCatalog();
-    } else if (deleteQuestion && window.confirm('Delete this question and remove it from any test selections?')) {
+    } else if (deleteQuestion && await requestAdminConfirmation('Delete this question and remove it from any test selections?')) {
       const deletedQuestionId = String(question.id);
       questions.splice(questionIndex, 1);
       tests.forEach(function (test) {

@@ -26,8 +26,27 @@ body { background: #d9fbf7; font-family: Poppins, "Segoe UI", Arial, sans-serif;
 .admin-toast-notification button { display: grid; width: 24px; height: 24px; place-items: center; padding: 0; border: 0; border-radius: 6px; color: #7f1d1d; background: transparent; cursor: pointer; }
 .admin-toast-notification button:hover { background: #fef2f2; }
 .admin-toast-notification button:focus-visible { outline: 2px solid #dc2626; outline-offset: 2px; }
+.admin-toast-notification.is-success { border-color: #bbf7d0; border-left-color: #16a34a; color: #14532d; }
+.admin-toast-notification.is-success > i { color: #16a34a; }
+.admin-toast-notification.is-success button { color: #14532d; }
+.admin-toast-notification.is-success button:hover { background: #f0fdf4; }
+.admin-toast-notification.is-success button:focus-visible { outline-color: #16a34a; }
 @keyframes admin-toast-in { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 @media (max-width: 560px) { .admin-toast-notification { top: 12px; right: 12px; width: calc(100vw - 24px); } }
+
+.admin-confirmation-dialog { width: min(440px, calc(100vw - 32px)); max-width: calc(100vw - 32px); padding: 0; overflow: visible; border: 1px solid #e3eaf1; border-radius: 16px; color: #17283d; background: #fff; box-shadow: 0 24px 70px rgb(15 35 70 / 28%); }
+.admin-confirmation-dialog::backdrop { background: rgb(15 35 70 / 48%); }
+.admin-confirmation-content { padding: 26px; }
+.admin-confirmation-icon { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; color: #b42318; background: #fff1f0; font-size: 19px; }
+.admin-confirmation-content h2 { margin: 16px 0 8px; color: #102a50; font-size: 18px; }
+.admin-confirmation-content p { margin: 0; color: #52657b; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.admin-confirmation-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.admin-confirmation-actions button { min-width: 90px; padding: 9px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font: 600 13px Poppins, "Segoe UI", Arial, sans-serif; cursor: pointer; }
+.admin-confirmation-cancel { color: #334155; background: #fff; }
+.admin-confirmation-cancel:hover { background: #f8fafc; }
+.admin-confirmation-delete { border-color: #b42318 !important; color: #fff; background: #b42318; }
+.admin-confirmation-delete:hover { background: #981b1b; }
+.admin-confirmation-actions button:focus-visible { outline: 2px solid #1677c8; outline-offset: 2px; }
 
 .constant-sidebar { position: fixed; z-index: 10; inset: 0 auto 0 0; display: flex; flex-direction: column; width: 232px; padding: 26px 10px 24px; color: #fff; background: linear-gradient(180deg, #124aa4 0%, #075db1 47%, #25c3cf 100%); box-sizing: border-box; overflow-y: auto; }
 .constant-sidebar .brand { display: flex; align-items: center; justify-content: center; margin: 0; padding: 0 10px 31px; }
