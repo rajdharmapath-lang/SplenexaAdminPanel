@@ -46,6 +46,16 @@ function normalizePlan(body) {
     actualPrice: Number(option?.actualPrice),
     offerPrice: Number(option?.offerPrice),
   }));
+  const deletedPricingMonths = body.deletedPricingMonths ?? [];
+  if (
+    !Array.isArray(deletedPricingMonths) ||
+    deletedPricingMonths.length > 24 ||
+    deletedPricingMonths.some((months) => !Number.isInteger(months) || months < 1 || months > 120) ||
+    new Set(deletedPricingMonths).size !== deletedPricingMonths.length ||
+    deletedPricingMonths.some((months) => pricingOptions.some((option) => option.months === months))
+  ) {
+    return { error: 'Deleted plan durations must be unique valid months and cannot also be saved.' };
+  }
   if (pricingOptions.some((option) =>
     !Number.isInteger(option.months) || option.months < 1 || option.months > 120 ||
     !Number.isFinite(option.actualPrice) || option.actualPrice < 0 ||
@@ -76,6 +86,7 @@ function normalizePlan(body) {
       paymentMode,
       status,
       pricingOptions,
+      deletedPricingMonths,
     },
   };
 }

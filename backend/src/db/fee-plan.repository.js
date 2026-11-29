@@ -69,6 +69,7 @@ async function savePlan(plan) {
     p_payment_mode: plan.paymentMode,
     p_status: plan.status,
     p_pricing_options: plan.pricingOptions,
+    p_deleted_pricing_months: plan.deletedPricingMonths || [],
   });
   if (error) throw error;
 

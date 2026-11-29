@@ -472,7 +472,6 @@ export default async function init(document, window) {
           if (test.questionSelectionEnabled) {
             const selectedIds = new Set((Array.isArray(test.questionIds) ? test.questionIds : []).map(String));
             testQuestions = matchingQuestions.filter(question => selectedIds.has(String(question.id)));
-            test.questionIds = testQuestions.map(question => String(question.id));
           }
           test.totalQuestions = testQuestions.length;
           test.totalMarks = test.totalQuestions * (Number(test.marksPerQuestion) || 0);

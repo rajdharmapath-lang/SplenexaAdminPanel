@@ -234,6 +234,37 @@ test('duplicate question text returns a conflict to the admin editor', async () 
   }
 });
 
+test('admin catalog saves pass deletion IDs only when explicitly supplied', async () => {
+  let savedCatalog;
+  mock.method(repository, 'saveCatalog', async (catalog) => {
+    savedCatalog = catalog;
+    return catalog;
+  });
+  const response = {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  const deletions = {
+    products: [],
+    subjects: ['subject-1'],
+    questions: ['question-1'],
+    tests: ['test-1'],
+    topics: [{ subjectId: 'subject-2', name: 'Topic A' }],
+    topicIcons: [],
+  };
+
+  try {
+    await controller.saveAdminCatalog({
+      body: { products: [], subjects: [], questions: [], tests: [], deletions },
+    }, response, (error) => { throw error; });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(savedCatalog.deletions, deletions);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
 test('catalog saves products and related data through the database transaction', async () => {
   const catalog = {
     products: [{
@@ -257,6 +288,7 @@ test('catalog saves products and related data through the database transaction',
       title: 'FMGE Practice',
       questionIds: [],
     }],
+    deletions: { questions: ['question-1'] },
   };
   let rpcCall;
   const client = {
@@ -276,9 +308,38 @@ test('catalog saves products and related data through the database transaction',
         p_subjects: catalog.subjects,
         p_questions: catalog.questions,
         p_tests: catalog.tests,
+        p_deletions: catalog.deletions,
       },
     });
     assert.equal(getClientStub.mock.callCount(), 1);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('catalog saves that omit tests leave the test list unchanged', async () => {
+  const catalog = { products: [], subjects: [], questions: [] };
+  let rpcCall;
+  const client = {
+    async rpc(name, parameters) {
+      rpcCall = { name, parameters };
+      return { data: catalog, error: null };
+    },
+  };
+  mock.method(supabase, 'getClient', () => client);
+
+  try {
+    await repository.saveCatalog(catalog);
+    assert.deepEqual(rpcCall, {
+      name: 'save_question_bank_catalog',
+      parameters: {
+        p_products: catalog.products,
+        p_subjects: catalog.subjects,
+        p_questions: catalog.questions,
+        p_tests: null,
+        p_deletions: {},
+      },
+    });
   } finally {
     mock.restoreAll();
   }

@@ -107,12 +107,14 @@ test('plan save writes durations and both prices through the transaction RPC', a
     paymentMode: 'One-time',
     status: 'Published',
     pricingOptions: [{ months: 3, actualPrice: 1500, offerPrice: 499 }],
+    deletedPricingMonths: [6],
   };
 
   try {
     await repository.savePlan(plan);
     assert.equal(rpcCall.name, 'save_fee_plan');
     assert.deepEqual(rpcCall.parameters.p_pricing_options, plan.pricingOptions);
+    assert.deepEqual(rpcCall.parameters.p_deleted_pricing_months, plan.deletedPricingMonths);
     assert.equal(rpcCall.parameters.p_id, null);
     assert.equal(rpcCall.parameters.p_product_ids[0], 'product-1');
   } finally {

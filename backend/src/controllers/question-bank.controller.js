@@ -147,7 +147,32 @@ async function logoutAdmin(req, res, next) {
   }
 }
 
+function isDeletionList(value, maximum) {
+  return value === undefined || (
+    Array.isArray(value) &&
+    value.length <= maximum &&
+    value.every((item) => typeof item === 'string' && item.length > 0)
+  );
+}
+
+function isTopicDeletionList(value, maximum) {
+  return value === undefined || (
+    Array.isArray(value) &&
+    value.length <= maximum &&
+    value.every((item) =>
+      item &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      typeof item.subjectId === 'string' &&
+      item.subjectId.length > 0 &&
+      typeof item.name === 'string' &&
+      item.name.length > 0
+    )
+  );
+}
+
 function isCatalog(catalog) {
+  const deletions = catalog?.deletions;
   return catalog &&
     typeof catalog === 'object' &&
     !Array.isArray(catalog) &&
@@ -158,7 +183,18 @@ function isCatalog(catalog) {
     catalog.products.length <= 5000 &&
     catalog.subjects.length <= 20000 &&
     catalog.questions.length <= 50000 &&
-    (catalog.tests?.length ?? 0) <= 5000;
+    (catalog.tests?.length ?? 0) <= 5000 &&
+    (deletions === undefined || (
+      deletions &&
+      typeof deletions === 'object' &&
+      !Array.isArray(deletions) &&
+      isDeletionList(deletions.products, 5000) &&
+      isDeletionList(deletions.subjects, 20000) &&
+      isDeletionList(deletions.questions, 50000) &&
+      isDeletionList(deletions.tests, 5000) &&
+      isTopicDeletionList(deletions.topics, 20000) &&
+      isTopicDeletionList(deletions.topicIcons, 20000)
+    ));
 }
 
 async function getAppCatalog(req, res, next) {
@@ -215,6 +251,7 @@ async function saveAdminCatalog(req, res, next) {
       subjects: req.body.subjects,
       questions: req.body.questions,
       tests: req.body.tests,
+      deletions: req.body.deletions,
     });
     return res.json(catalog);
   } catch (error) {

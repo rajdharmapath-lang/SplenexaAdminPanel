@@ -41,7 +41,7 @@ export default async function init(document, window) {
     products = source.products;
     subjects = source.subjects;
     questions = source.questions;
-    tests = catalog.tests.length ? catalog.tests : cachedCatalog.tests;
+    tests = source === cachedCatalog ? cachedCatalog.tests : catalog.tests;
     window.sessionStorage.setItem('fmge-question-bank-products', JSON.stringify(products));
     window.sessionStorage.setItem('fmge-question-bank-subjects', JSON.stringify(subjects));
     window.sessionStorage.setItem('fmge-question-bank-questions', JSON.stringify(questions));
@@ -187,7 +187,7 @@ export default async function init(document, window) {
     previousScopeKey = scopeKey;
     renderQuestionSelection(scopeQuestions);
     selectionCard.hidden = !selectionToggle.checked;
-    updateTotalMarks();
+    updateQuestionCount();
   }
 
   function updateNameMode() {
@@ -256,14 +256,14 @@ export default async function init(document, window) {
   selectionToggle.addEventListener('change', () => {
     selectionPreferenceChosen = true;
     selectionCard.hidden = !selectionToggle.checked;
-    updateTotalMarks();
+    updateQuestionCount();
   });
   function updateScoringControls() {
     $('marks-per-question').disabled = !$('marks-enabled').checked;
     $('negative-marking').disabled = !$('negative-marking-enabled').checked;
     $('marks-per-question').closest('.scoring-field')?.classList.toggle('scoring-field-disabled', !$('marks-enabled').checked);
     $('negative-marking').closest('.scoring-field')?.classList.toggle('scoring-field-disabled', !$('negative-marking-enabled').checked);
-    updateTotalMarks();
+    updateQuestionCount();
   }
   $('marks-enabled').addEventListener('change', updateScoringControls);
   $('negative-marking-enabled').addEventListener('change', updateScoringControls);
@@ -302,18 +302,13 @@ export default async function init(document, window) {
     }
   };
 
-  function updateTotalMarks() {
+  function updateQuestionCount() {
     const count = selectionToggle.checked
       ? selectedQuestionIds.length
       : matchingQuestions(questionScope()).length;
     $('total-question-count').disabled = !selectionToggle.checked;
-    const marks = $('marks-enabled').checked ? Math.max(0, Number($('marks-per-question').value) || 0) : 0;
     $('total-question-count').value = String(count);
-    $('total-marks').value = String(count * marks);
   }
-  $('marks-per-question').addEventListener('input', updateTotalMarks);
-  $('negative-marking').addEventListener('input', updateTotalMarks);
-
   function saveSubjects() {
     window.sessionStorage.setItem('fmge-question-bank-subjects', JSON.stringify(subjects));
   }

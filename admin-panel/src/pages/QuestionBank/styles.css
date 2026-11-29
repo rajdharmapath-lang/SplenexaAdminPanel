@@ -133,10 +133,11 @@
 .pg-question-bank .category-actions button:hover{border-color:var(--navy);background:#eaf4fb}
 .pg-question-bank .category-actions .delete-subject,.pg-question-bank .category-actions .delete-topic{color:#d64545}
 .pg-question-bank .category-actions .delete-subject:hover,.pg-question-bank .category-actions .delete-topic:hover{border-color:#e9b5b5;background:#fff1f1}
-.pg-question-bank .question-card{min-height:150px;width:100%}
+.pg-question-bank .question-card{min-height:0;width:100%;padding:16px 24px;margin-bottom:12px}
 .pg-question-bank .question-card .category-card-info h3{font-size:18px;line-height:1.5;font-weight:600}
 .pg-question-bank .question-card .category-card-info p{margin-top:8px;color:var(--mut);font-size:12px}
-.pg-question-bank .question-card .category-card-divider{margin-bottom:0}
+.pg-question-bank .question-card .category-card-divider{margin:12px 0 0}
+.pg-question-bank .question-card:last-child{margin-bottom:0}
 .pg-question-bank .question-card .category-card-actions>button{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:#0b1f4d;cursor:pointer}
 .pg-question-bank .question-card .category-card-actions>button:hover{background:#e6eefb}
 .pg-question-bank #view-question-options{margin:0;padding-left:22px;color:#27456f}

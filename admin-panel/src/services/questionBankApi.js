@@ -7,13 +7,14 @@ const REQUEST_TIMEOUT_MS = 15000;
 const SESSION_EXPIRED_EVENT = 'splenexa-admin-session-expired';
 
 function getApiUrl() {
+  if (import.meta.env.DEV) {
+    return '';
+  }
   const configuredUrl = import.meta.env.VITE_API_URL?.trim();
-  const defaultUrl = import.meta.env.DEV
-    ? 'http://127.0.0.1:3000'
-    : 'https://r3wi4h0vwr.c35.airoapp.ai';
+  const defaultUrl = 'https://r3wi4h0vwr.c35.airoapp.ai';
   const configuredLocalUrl = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i
     .test(configuredUrl || '');
-  const apiUrl = !import.meta.env.DEV && configuredLocalUrl
+  const apiUrl = configuredLocalUrl
     ? defaultUrl
     : configuredUrl || defaultUrl;
   const normalizedApiUrl = apiUrl.replace(/\/+$/, '');
@@ -189,12 +190,6 @@ let saveQueue = Promise.resolve();
 
 export function saveAdminCatalog(catalog, window) {
   const snapshot = JSON.parse(JSON.stringify(catalog));
-  if (!Array.isArray(snapshot.tests)) {
-    const storedTests = window.sessionStorage.getItem(ADMIN_TESTS_KEY);
-    if (storedTests !== null) {
-      snapshot.tests = JSON.parse(storedTests);
-    }
-  }
   const save = saveQueue.catch(() => undefined).then(async () => {
     const savedCatalog = await request(ADMIN_ENDPOINT, { method: 'PUT', body: snapshot, window });
     if (Array.isArray(savedCatalog.tests)) {

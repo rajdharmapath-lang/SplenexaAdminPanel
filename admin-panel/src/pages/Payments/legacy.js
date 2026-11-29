@@ -69,6 +69,7 @@ const DAY_MS = 86400000;
     const pageSize = 6;
     let activeTab = "fees";
     let editingPlanId = null;
+    let removedPricingMonths = new Set();
     let selectedPlanProductIds = [];
     let selectedPlanSubjects = {};
     let selectedPlanTests = {};
@@ -487,6 +488,7 @@ const DAY_MS = 86400000;
       }
       syncQuestionBankProducts();
       editingPlanId = plan ? plan.id : null;
+      removedPricingMonths = new Set();
       const form = document.getElementById("fee-form");
       form.reset();
       document.getElementById("fee-product").innerHTML = `<option value="">Choose a product to add</option>${products.map(item => `<option value="${escapeHtml(item.id)}" ${item.status === "Inactive" ? "disabled" : ""}>${escapeHtml(item.name)}${item.fromQuestionBank ? " · Question Bank" : ""}${item.status === "Inactive" ? " · Inactive" : ""}</option>`).join("")}`;
@@ -633,7 +635,12 @@ const DAY_MS = 86400000;
       if (!button) return;
       const options = readPricingOptions();
       if (options.length <= 1) return;
-      options.splice(Number(button.dataset.removeDuration), 1);
+      const index = Number(button.dataset.removeDuration);
+      const removedOption = options[index];
+      if (editingPlanId && Number.isInteger(Number(removedOption?.months))) {
+        removedPricingMonths.add(Number(removedOption.months));
+      }
+      options.splice(index, 1);
       renderPricingOptions(options);
       syncPricingFields();
     });
@@ -693,6 +700,8 @@ const DAY_MS = 86400000;
           .filter(id => getProduct(id)?.fromQuestionBank)
           .map(id => [id, [...(selectedPlanTests[id] || [])]])),
         pricingOptions,
+          deletedPricingMonths: Array.from(removedPricingMonths)
+            .filter(month => !pricingOptions.some(option => option.months === month)),
         baseFee: pricingOptions[0].offerPrice,
         discount: 0,
         validity: pricingOptions[0].months * 30,
@@ -822,7 +831,7 @@ const DAY_MS = 86400000;
         renderFees(); renderChart();
         showToast(`${savedPlan.name} is now ${savedPlan.status.toLowerCase()}.`);
       } else if (button.dataset.action === "delete-fee") {
-        if (!window.confirm(`Delete ${plan.name}?`)) return;
+        if (!window.confirm(`Delete ${plan.name} and its pricing rows?`)) return;
         try {
           await deleteAdminFeePlan(plan.id, window);
         } catch (error) {

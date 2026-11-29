@@ -30,7 +30,23 @@ test('fee plan normalization keeps actual and offer prices and normalizes paymen
   const result = controller.normalizePlan(validPlan);
   assert.equal(result.error, undefined);
   assert.deepEqual(result.plan.pricingOptions, validPlan.pricingOptions);
+  assert.deepEqual(result.plan.deletedPricingMonths, []);
   assert.equal(result.plan.paymentMode, 'One-time');
+});
+
+test('fee plan normalization accepts only explicitly removed existing durations', () => {
+  const result = controller.normalizePlan({
+    ...validPlan,
+    deletedPricingMonths: [12],
+  });
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.plan.deletedPricingMonths, [12]);
+
+  const invalid = controller.normalizePlan({
+    ...validPlan,
+    deletedPricingMonths: [3],
+  });
+  assert.equal(invalid.error, 'Deleted plan durations must be unique valid months and cannot also be saved.');
 });
 
 test('fee plan normalization rejects offer prices above actual prices', () => {

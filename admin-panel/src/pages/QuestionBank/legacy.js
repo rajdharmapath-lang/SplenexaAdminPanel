@@ -32,8 +32,7 @@ export default async function init(document, window) {
     products = source.products;
     subjects = source.subjects;
     questions = source.questions;
-    tests = catalog.tests.length ? catalog.tests : cachedCatalog.tests;
-    if (!catalog.tests.length && cachedCatalog.tests.length) catalogNeedsSave = true;
+    tests = source === cachedCatalog ? cachedCatalog.tests : catalog.tests;
     window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
   } catch (error) {
     const productList = document.getElementById('product-list');
@@ -93,15 +92,12 @@ export default async function init(document, window) {
       if (question.productId) catalogNeedsSave = true;
     }
   });
-  function persistCatalog() {
+  function persistCatalog(deletions) {
     window.sessionStorage.setItem(productStorageKey, JSON.stringify(products));
     window.sessionStorage.setItem(subjectStorageKey, JSON.stringify(subjects));
     window.sessionStorage.setItem(questionStorageKey, JSON.stringify(questions));
-    tests = tests.filter(function (test) {
-      return products.some(function (product) { return String(product.id) === String(test.productId); });
-    });
     window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
-    saveAdminCatalog({ products: products, subjects: subjects, questions: questions, tests: tests }, window).catch(function (error) {
+    saveAdminCatalog({ products: products, subjects: subjects, questions: questions, tests: tests, deletions: deletions || {} }, window).catch(function (error) {
       console.error('Could not save the Question Bank catalog to the backend.', error);
       window.alert('The Question Bank change was not saved to the shared database. ' + error.message);
     });
@@ -118,11 +114,8 @@ export default async function init(document, window) {
       });
       let selectedQuestions = matchingQuestions;
       if (test.questionSelectionEnabled) {
-        const previousQuestionIds = JSON.stringify(test.questionIds || []);
         const selectedIds = new Set((Array.isArray(test.questionIds) ? test.questionIds : []).map(String));
         selectedQuestions = matchingQuestions.filter(function (question) { return selectedIds.has(String(question.id)); });
-        test.questionIds = selectedQuestions.map(function (question) { return String(question.id); });
-        if (previousQuestionIds !== JSON.stringify(test.questionIds)) hasChanges = true;
       }
       const totalQuestions = selectedQuestions.length;
       const totalMarks = totalQuestions * (test.marksEnabled ? Number(test.marksPerQuestion) || 0 : 0);
@@ -568,14 +561,26 @@ export default async function init(document, window) {
     if (remove) {
       remove.closest('.product-action-menu').hidden = true;
       const product = products.find(function (item) { return item.id === remove.dataset.productId; });
-      if (!product || !window.confirm('Delete "' + product.name + '" and all its subjects, topics, and questions?')) return;
+      if (!product || !window.confirm('Delete "' + product.name + '" and all its subjects, topics, questions, and tests?')) return;
+      const removedSubjects = subjects.filter(function (subject) { return subject.productId === product.id; });
+      const removedSubjectNames = removedSubjects.map(function (subject) { return subject.name; });
+      const deletedQuestionIds = questions.filter(function (question) {
+        return question.productId ? question.productId === product.id : removedSubjectNames.indexOf(question.subject) !== -1;
+      }).map(function (question) { return String(question.id); });
+      const deletedTestIds = tests.filter(function (test) { return String(test.productId) === String(product.id); })
+        .map(function (test) { return String(test.id); });
       products = products.filter(function (item) { return item.id !== product.id; });
-      const removedSubjectNames = subjects.filter(function (subject) { return subject.productId === product.id; }).map(function (subject) { return subject.name; });
       subjects = subjects.filter(function (subject) { return subject.productId !== product.id; });
       questions = questions.filter(function (question) {
         return question.productId ? question.productId !== product.id : removedSubjectNames.indexOf(question.subject) === -1;
       });
-      persistCatalog();
+      tests = tests.filter(function (test) { return String(test.productId) !== String(product.id); });
+      persistCatalog({
+        products: [String(product.id)],
+        subjects: removedSubjects.map(function (subject) { return String(subject.id); }),
+        questions: deletedQuestionIds,
+        tests: deletedTestIds,
+      });
       renderProducts();
       return;
     }
@@ -643,6 +648,7 @@ export default async function init(document, window) {
     }
     if (editingItem) {
       const current = editingItem;
+      const deletions = {};
       const duplicateSubject = subjects.some(function (subject, index) {
         return index !== current.index && subject.productId === currentProductId && subject.name.toLowerCase() === name.toLowerCase();
       });
@@ -655,8 +661,6 @@ export default async function init(document, window) {
         questions.forEach(function (question) {
           if (question.productId === currentProductId && question.subject === current.oldName) question.subject = name;
         });
-        persistCatalog();
-        syncTestQuestionCounts();
         renderSubjects();
       } else {
         const subjectIndex = Number(subjectView.dataset.subjectIndex);
@@ -672,6 +676,11 @@ export default async function init(document, window) {
         if (topicIconValue) currentSubject.topicIcons[name] = topicIconValue;
         else delete currentSubject.topicIcons[name];
         currentSubject.topics[current.index] = name;
+        if (current.oldName !== name) {
+          deletions.topics = [{ subjectId: String(currentSubject.id), name: current.oldName }];
+        } else if (!topicIconValue) {
+          deletions.topicIcons = [{ subjectId: String(currentSubject.id), name: current.oldName }];
+        }
         questions.forEach(function (question) {
           if (question.productId === currentProductId && question.subject === currentSubject.name && question.topic === current.oldName) question.topic = name;
         });
@@ -679,11 +688,10 @@ export default async function init(document, window) {
           if (test.productId === currentProductId && test.subjectId === currentSubject.id && test.topic === current.oldName) test.topic = name;
         });
         window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
-        persistCatalog();
-        syncTestQuestionCounts();
         renderTopics(subjectIndex);
       }
-      persistCatalog();
+      syncTestQuestionCounts(true);
+      persistCatalog(deletions);
       closeNameDialog();
       return;
     }
@@ -715,12 +723,21 @@ export default async function init(document, window) {
     if (deleteSubject) {
       const index = Number(deleteSubject.dataset.subjectIndex);
       const subject = subjects[index];
-      if (subject && window.confirm('Delete "' + subject.name + '" and its topics and questions?')) {
+      if (subject && window.confirm('Delete "' + subject.name + '" and its topics, questions, and tests?')) {
+        const deletedQuestionIds = questions.filter(function (question) {
+          return String(question.productId) === String(currentProductId) && question.subject === subject.name;
+        }).map(function (question) { return String(question.id); });
+        const deletedTestIds = tests.filter(function (test) { return String(test.subjectId) === String(subject.id); })
+          .map(function (test) { return String(test.id); });
         subjects.splice(index, 1);
         questions = questions.filter(function (question) { return question.productId !== currentProductId || question.subject !== subject.name; });
         tests = tests.filter(function (test) { return test.subjectId !== subject.id; });
-        persistCatalog();
-        syncTestQuestionCounts();
+        syncTestQuestionCounts(true);
+        persistCatalog({
+          subjects: [String(subject.id)],
+          questions: deletedQuestionIds,
+          tests: deletedTestIds,
+        });
         renderSubjects();
       }
       return;
@@ -735,15 +752,25 @@ export default async function init(document, window) {
       const subject = subjects[Number(subjectView.dataset.subjectIndex)];
       const topicIndex = Number(deleteTopic.dataset.topicIndex);
       const topic = subject && subject.topics[topicIndex];
-      if (topic && window.confirm('Delete "' + topic + '" and its questions?')) {
+      if (topic && window.confirm('Delete "' + topic + '" and its questions and tests?')) {
+        const deletedQuestionIds = questions.filter(function (question) {
+          return String(question.productId) === String(currentProductId) && question.subject === subject.name && question.topic === topic;
+        }).map(function (question) { return String(question.id); });
+        const deletedTestIds = tests.filter(function (test) {
+          return String(test.productId) === String(currentProductId) && String(test.subjectId) === String(subject.id) && test.topic === topic;
+        }).map(function (test) { return String(test.id); });
         subject.topics.splice(topicIndex, 1);
         delete subject.topicIcons[topic];
         questions = questions.filter(function (question) { return question.productId !== currentProductId || question.subject !== subject.name || question.topic !== topic; });
         tests = tests.filter(function (test) {
           return test.productId !== currentProductId || test.subjectId !== subject.id || test.topic !== topic;
         });
-        persistCatalog();
-        syncTestQuestionCounts();
+        syncTestQuestionCounts(true);
+        persistCatalog({
+          topics: [{ subjectId: String(subject.id), name: topic }],
+          questions: deletedQuestionIds,
+          tests: deletedTestIds,
+        });
         renderTopics(Number(subjectView.dataset.subjectIndex));
       }
       return;
@@ -782,10 +809,15 @@ export default async function init(document, window) {
     } else if (editQuestion) {
       const subject = subjects[Number(subjectView.dataset.subjectIndex)];
       navigate('fmge-add-question?product=' + encodeURIComponent(subjectView.dataset.product || '') + '&productId=' + encodeURIComponent(currentProductId || '') + '&subject=' + encodeURIComponent(subject.name) + '&topic=' + encodeURIComponent(subjectView.dataset.topic || '') + '&edit=' + questionIndex);
-    } else if (deleteQuestion && window.confirm('Delete this question?')) {
+    } else if (deleteQuestion && window.confirm('Delete this question and remove it from any test selections?')) {
+      const deletedQuestionId = String(question.id);
       questions.splice(questionIndex, 1);
-      persistCatalog();
-      syncTestQuestionCounts();
+      tests.forEach(function (test) {
+        test.questionIds = (Array.isArray(test.questionIds) ? test.questionIds : [])
+          .filter(function (questionId) { return String(questionId) !== deletedQuestionId; });
+      });
+      syncTestQuestionCounts(true);
+      persistCatalog({ questions: [deletedQuestionId] });
       renderQuestions(subjectView.dataset.subjectIndex && subjects[Number(subjectView.dataset.subjectIndex)].name, subjectView.dataset.topic);
     }
   });

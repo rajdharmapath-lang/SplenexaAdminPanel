@@ -206,16 +206,6 @@ function CreateTestPage() {
                 <input className="in" id="total-question-count" type="number" defaultValue="0" readOnly style={{ fontWeight: "600" }} />
               </div>
               <div>
-                <label className="f">
-                  Total Mark
-                  {" "}
-                  <s>
-                    *
-                  </s>
-                </label>
-                <input className="in" id="total-marks" value="0" readOnly style={{ fontWeight: "600" }} />
-              </div>
-              <div>
                 <div className="scoring-field">
                   <div className="scoring-toggle">
                   <label className="f" htmlFor="marks-enabled">Mark for 1 Question</label>

@@ -85,8 +85,9 @@ async function saveCatalog(catalog) {
     p_products: catalog.products,
     p_subjects: catalog.subjects,
     p_questions: catalog.questions,
+    p_tests: Array.isArray(catalog.tests) ? catalog.tests : null,
+    p_deletions: catalog.deletions || {},
   };
-  if (Array.isArray(catalog.tests)) parameters.p_tests = catalog.tests;
   const { data, error } = await supabase.getClient().rpc('save_question_bank_catalog', parameters);
   if (error) throw error;
   return data;
