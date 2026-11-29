@@ -20,6 +20,15 @@ body { background: #d9fbf7; font-family: Poppins, "Segoe UI", Arial, sans-serif;
 .page-frame { position: fixed; inset: 0 0 0 232px; container-type: inline-size; contain: layout; background: #d9fbf7; }
 .page-scroller { height: 100%; overflow: auto; }
 
+.admin-toast-notification { position: fixed; top: 20px; right: 20px; z-index: 10000; display: grid; grid-template-columns: 22px minmax(0, 1fr) 24px; align-items: start; gap: 10px; width: min(460px, calc(100vw - 40px)); padding: 14px; border: 1px solid #fecaca; border-left: 4px solid #dc2626; border-radius: 12px; color: #7f1d1d; background: #fff; box-shadow: 0 12px 32px rgb(15 35 70 / 20%); box-sizing: border-box; font-size: 13px; line-height: 1.5; animation: admin-toast-in .18s ease-out; }
+.admin-toast-notification > i { margin-top: 1px; color: #dc2626; font-size: 18px; }
+.admin-toast-notification > span { min-width: 0; overflow-wrap: anywhere; }
+.admin-toast-notification button { display: grid; width: 24px; height: 24px; place-items: center; padding: 0; border: 0; border-radius: 6px; color: #7f1d1d; background: transparent; cursor: pointer; }
+.admin-toast-notification button:hover { background: #fef2f2; }
+.admin-toast-notification button:focus-visible { outline: 2px solid #dc2626; outline-offset: 2px; }
+@keyframes admin-toast-in { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@media (max-width: 560px) { .admin-toast-notification { top: 12px; right: 12px; width: calc(100vw - 24px); } }
+
 .constant-sidebar { position: fixed; z-index: 10; inset: 0 auto 0 0; display: flex; flex-direction: column; width: 232px; padding: 26px 10px 24px; color: #fff; background: linear-gradient(180deg, #124aa4 0%, #075db1 47%, #25c3cf 100%); box-sizing: border-box; overflow-y: auto; }
 .constant-sidebar .brand { display: flex; align-items: center; justify-content: center; margin: 0; padding: 0 10px 31px; }
 .constant-sidebar .brand-logo { display: block; width: 190px; max-width: 100%; height: auto; margin: 0 auto; }

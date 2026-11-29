@@ -124,10 +124,14 @@
 .pg-question-bank .category-actions-toggle{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:#0b1f4d;cursor:pointer;transition:background .15s}
 .pg-question-bank .category-actions-toggle:hover{background:#e6eefb}
 .pg-question-bank .category-actions-toggle:focus-visible,.pg-question-bank .category-card-actions>.edit-subject:focus-visible,.pg-question-bank .category-card-actions>.edit-topic:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
-.pg-question-bank .category-action-menu{position:absolute;top:44px;right:0;z-index:5;width:150px;overflow:hidden;padding:5px;border:1px solid #e3ebf7;border-radius:12px;background:#fff;box-shadow:0 8px 20px rgba(15,35,70,.15)}
+.pg-question-bank .category-action-menu{position:absolute;top:44px;right:0;z-index:5;width:170px;overflow:hidden;padding:5px;border:1px solid #e3ebf7;border-radius:12px;background:#fff;box-shadow:0 8px 20px rgba(15,35,70,.15)}
 .pg-question-bank .category-action-menu[hidden]{display:none}
 .pg-question-bank .category-action-menu button{width:100%;display:flex;align-items:center;gap:9px;padding:9px 10px;border:0;border-radius:8px;background:#fff;color:#dc2626;text-align:left;font:600 12px Poppins;cursor:pointer}
 .pg-question-bank .category-action-menu button:hover{background:#fef2f2}
+.pg-question-bank .category-action-menu .clone-topic,.pg-question-bank .category-action-menu .move-question-up,.pg-question-bank .category-action-menu .move-question-down{color:#0a2f78}
+.pg-question-bank .category-action-menu .clone-topic:hover,.pg-question-bank .category-action-menu .move-question-up:hover,.pg-question-bank .category-action-menu .move-question-down:hover{background:#eaf4fb}
+.pg-question-bank .category-action-menu button:disabled{color:#9aa8bb;cursor:not-allowed}
+.pg-question-bank .category-action-menu button:disabled:hover{background:#fff}
 .pg-question-bank .category-actions{display:flex;gap:7px;margin-left:auto}
 .pg-question-bank .category-actions button{width:30px;height:30px;display:grid;place-items:center;border:1px solid #cfe2ef;border-radius:6px;background:#fff;color:var(--navy);cursor:pointer}
 .pg-question-bank .category-actions button:hover{border-color:var(--navy);background:#eaf4fb}
@@ -140,6 +144,11 @@
 .pg-question-bank .question-card:last-child{margin-bottom:0}
 .pg-question-bank .question-card .category-card-actions>button{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:#0b1f4d;cursor:pointer}
 .pg-question-bank .question-card .category-card-actions>button:hover{background:#e6eefb}
+.pg-question-bank .question-card .question-drag-handle{cursor:grab;color:#60758f}
+.pg-question-bank .question-card .question-drag-handle:active{cursor:grabbing}
+.pg-question-bank .question-card.question-dragging{opacity:.45}
+.pg-question-bank .question-card.drop-before{border-top:3px solid #3b82f6}
+.pg-question-bank .question-card.drop-after{border-bottom:3px solid #3b82f6}
 .pg-question-bank #view-question-options{margin:0;padding-left:22px;color:#27456f}
 .pg-question-bank #view-question-options li{padding:5px 0}
 .pg-question-bank #view-question-answer{padding:9px 10px;border-radius:5px;background:#e6f8f2;color:#08795f}

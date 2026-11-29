@@ -1,6 +1,7 @@
 // Behaviour carried over from the original HTML page.
 import { loadAdminCatalog, saveAdminCatalog } from '../../services/questionBankApi';
 import { navigate } from '../../routes';
+import { showAdminToast } from '../../services/adminToast';
 
 export default async function init(document, window) {
   try {
@@ -10,7 +11,7 @@ export default async function init(document, window) {
     window.sessionStorage.setItem('fmge-question-bank-questions', JSON.stringify(catalog.questions));
   } catch (error) {
     console.error('Could not load Question Bank data for the question editor.', error);
-    window.alert('Question Bank data could not be loaded. The question editor is unavailable. ' + error.message);
+    showAdminToast('Question Bank data could not be loaded. The question editor is unavailable. ' + error.message);
     return;
   }
 
@@ -231,13 +232,13 @@ export default async function init(document, window) {
     function uploadImage(file) {
       if (!file) return;
       if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type) || file.size > maxImageSizeBytes) {
-        window.alert('Choose a JPG, PNG, GIF, or WebP image no larger than 5 MB.');
+        showAdminToast('Choose a JPG, PNG, GIF, or WebP image no larger than 5 MB.');
         return;
       }
       const reader = new window.FileReader();
       reader.addEventListener('load', () => {
         if (typeof reader.result !== 'string') {
-          window.alert('The selected image could not be read.');
+          showAdminToast('The selected image could not be read.');
           return;
         }
         editor.focus();
@@ -256,7 +257,7 @@ export default async function init(document, window) {
         document.execCommand('insertHTML', false, `<img src="${reader.result}" alt="${alt}" class="question-content-image">`);
         saveEditorRange();
       });
-      reader.addEventListener('error', () => window.alert('The selected image could not be read.'));
+      reader.addEventListener('error', () => showAdminToast('The selected image could not be read.'));
       reader.readAsDataURL(file);
     }
     attachment.querySelector('.fbtn').addEventListener('click', () => {
@@ -324,8 +325,14 @@ export default async function init(document, window) {
 
   if (existingQuestion) {
     const questionEditor = document.querySelector('.edit-question-card .body');
-    questionEditor.innerHTML = existingQuestion.questionHtml || '';
-    if (!existingQuestion.questionHtml) questionEditor.textContent = existingQuestion.text || '';
+    const copyParagraph = String(existingQuestion.questionHtml || '').match(/<p>\(Copy: ([\s\S]*)\)<\/p>$/);
+    questionEditor.innerHTML = copyParagraph
+      ? existingQuestion.questionHtml.replace(/<p>\(Copy: [\s\S]*\)<\/p>$/, '<span data-clone-key="' + copyParagraph[1] + '"></span>')
+      : existingQuestion.questionHtml || '';
+    if (!existingQuestion.questionHtml) {
+      questionEditor.textContent = existingQuestion.displayText ||
+        String(existingQuestion.text || '').replace(/\s+\(Copy: [\s\S]*\)$/, '');
+    }
     document.querySelector('.edit-question-card .body.e').innerHTML = existingQuestion.explanationHtml || '';
     (existingQuestion.options || []).forEach((option, index) => { options[index] = option; });
     correctOption = Number.isInteger(existingQuestion.answer) ? existingQuestion.answer : null;
@@ -372,11 +379,11 @@ export default async function init(document, window) {
       !text ||
       (text === 'Image-based question' && !/<img\b/i.test(questionHtml))
     ) {
-      window.alert('Enter the question text and select a subject before saving.');
+      showAdminToast('Enter the question text and select a subject before saving.');
       return;
     }
     if (savedOptions.length !== 4 || savedOptions.some(option => !option)) {
-      window.alert('Enter text for all four answer options.');
+      showAdminToast('Enter text for all four answer options.');
       return;
     }
     if (currentSubject && questionHtml) {
@@ -385,33 +392,35 @@ export default async function init(document, window) {
         questions = JSON.parse(window.sessionStorage.getItem('fmge-question-bank-questions') || '[]');
       } catch (error) {
         console.error('Could not load saved questions before saving.', error);
-        window.alert('Saved questions could not be loaded. The current question was not saved.');
+        showAdminToast('Saved questions could not be loaded. The current question was not saved.');
         return;
       }
       if (!Array.isArray(questions)) {
         console.error('Saved Question Bank questions must be stored as an array.');
-        window.alert('Saved questions could not be loaded. The current question was not saved.');
+        showAdminToast('Saved questions could not be loaded. The current question was not saved.');
         return;
       }
       const questionId = existingQuestion?.id || (window.crypto && typeof window.crypto.randomUUID === 'function'
         ? window.crypto.randomUUID()
         : 'question-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+      const copySuffixMatch = String(existingQuestion?.text || '').match(/^(.*)( \(Copy: [\s\S]*\))$/);
+      const copySuffix = copySuffixMatch ? copySuffixMatch[2] : '';
       let products;
       try {
         products = JSON.parse(window.sessionStorage.getItem('fmge-question-bank-products') || '[]');
       } catch (error) {
         console.error('Could not load products before saving the question.', error);
-        window.alert('The selected product could not be verified. The question was not saved.');
+        showAdminToast('The selected product could not be verified. The question was not saved.');
         return;
       }
       if (!Array.isArray(products)) {
-        window.alert('The selected product could not be verified. The question was not saved.');
+        showAdminToast('The selected product could not be verified. The question was not saved.');
         return;
       }
       const selectedProduct = products.find(item => item.name === currentProduct);
       productId = productId || selectedProduct?.id || '';
       if (!productId) {
-        window.alert('Select a product before saving the question.');
+        showAdminToast('Select a product before saving the question.');
         return;
       }
       const item = {
@@ -423,7 +432,8 @@ export default async function init(document, window) {
         difficulty: document.getElementById('difficulty').value,
         status,
         tags,
-        text,
+        text: text + copySuffix,
+        displayText: copySuffix ? text : existingQuestion?.displayText,
         questionHtml,
         explanationHtml,
         options: savedOptions,
@@ -436,7 +446,7 @@ export default async function init(document, window) {
         questionUniqueKey(question) === uniqueKey,
       );
       if (duplicateQuestion) {
-        window.alert('A question with this text already exists in the Question Bank. Questions must be unique.');
+        showAdminToast('A question with this text already exists in the Question Bank. Questions must be unique.');
         return;
       }
       if (isEditing) questions[Number(editIndex)] = Object.assign(questions[Number(editIndex)] || {}, item);
@@ -446,14 +456,14 @@ export default async function init(document, window) {
         await saveAdminCatalog({ products, subjects, questions }, window);
       } catch (error) {
         console.error('Could not save the question to the shared Question Bank.', error);
-        window.alert('The question was not saved to the shared database. ' + error.message);
+        showAdminToast('The question was not saved to the shared database. ' + error.message);
         return;
       }
       try {
         window.sessionStorage.setItem('fmge-question-bank-questions', JSON.stringify(questions));
       } catch (error) {
         console.error('Could not save the question. Browser storage may be full.', error);
-        window.alert('The question could not be saved. Remove an image or use smaller images, then try again.');
+        showAdminToast('The question could not be saved. Remove an image or use smaller images, then try again.');
         return;
       }
       try {
@@ -479,7 +489,7 @@ export default async function init(document, window) {
         window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
       } catch (error) {
         console.error('The question was saved, but test totals could not be updated.', error);
-        window.alert('The question was saved, but test totals could not be updated. Review Question Bank test data.');
+        showAdminToast('The question was saved, but test totals could not be updated. Review Question Bank test data.');
       }
     }
     const query = new URLSearchParams({ productId, product: currentProduct, subject: currentSubject });

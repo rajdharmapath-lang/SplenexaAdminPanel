@@ -2,6 +2,7 @@
 import { loadAdminCatalog, saveAdminCatalog } from '../../services/questionBankApi';
 import { navigate } from '../../routes';
 import { normalizeBootstrapIcon, normalizeIconValue, normalizeImageUrl } from '../../utils/iconValue';
+import { showAdminToast } from '../../services/adminToast';
 
 export default async function init(document, window) {
   const $ = id => document.getElementById(id);
@@ -48,7 +49,7 @@ export default async function init(document, window) {
     window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
   } catch (error) {
     console.error('Could not load Question Bank data before creating a test.', error);
-    window.alert('Question Bank data could not be loaded from the shared database. ' + error.message);
+    showAdminToast('Question Bank data could not be loaded from the shared database. ' + error.message);
     return;
   }
   const selectedProduct = products.find(product => product.id === productIdParam || product.name === productParam);
@@ -82,7 +83,7 @@ export default async function init(document, window) {
       window.sessionStorage.setItem('fmge-question-bank-questions', JSON.stringify(questions));
     } catch (error) {
       console.error('Could not assign IDs to saved Question Bank questions.', error);
-      window.alert('Questions could not be prepared for test selection. Check available browser storage and try again.');
+      showAdminToast('Questions could not be prepared for test selection. Check available browser storage and try again.');
     }
   }
 
@@ -397,7 +398,7 @@ export default async function init(document, window) {
     }
     const durationMinutes = Number($('hh').value) * 60 + Number($('mm').value);
     if (durationToggle.checked && durationMinutes < 1) {
-      window.alert('Set a test duration greater than zero, or turn off the time limit.');
+      showAdminToast('Set a test duration greater than zero, or turn off the time limit.');
       $('hh').focus();
       return;
     }
@@ -420,7 +421,7 @@ export default async function init(document, window) {
         await saveAdminCatalog({ products, subjects, questions, tests }, window);
       } catch (error) {
         console.error('Could not save the topic to the shared Question Bank.', error);
-        window.alert('The topic was not saved to the shared database. ' + error.message);
+        showAdminToast('The topic was not saved to the shared database. ' + error.message);
         return;
       }
       const query = new URLSearchParams({ productId: currentProductId, product: product, subject: subjectName });
@@ -468,7 +469,7 @@ export default async function init(document, window) {
       tests = tests.filter(function (savedTest) { return savedTest.id !== test.id; });
       window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
       console.error('Could not save the test to the shared Question Bank.', error);
-      window.alert('The test was not saved to the shared database. ' + error.message);
+      showAdminToast('The test was not saved to the shared database. ' + error.message);
       return;
     }
     const query = new URLSearchParams({ productId: currentProductId, product: product, subject: subjectName });

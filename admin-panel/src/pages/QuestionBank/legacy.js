@@ -2,6 +2,7 @@
 import { loadAdminCatalog, saveAdminCatalog } from '../../services/questionBankApi';
 import { navigate } from '../../routes';
 import { normalizeBootstrapIcon, normalizeIconValue, normalizeImageUrl } from '../../utils/iconValue';
+import { showAdminToast } from '../../services/adminToast';
 
 export default async function init(document, window) {
   const productStorageKey = 'fmge-question-bank-products';
@@ -39,13 +40,53 @@ export default async function init(document, window) {
     productList.innerHTML = '<div class="product-empty"><strong>Question Bank could not be loaded</strong>' +
       escapeHtml(error.message) + '</div>';
     console.error('Could not load the Question Bank catalog from the backend.', error);
-    window.alert('Question Bank could not be loaded. Check the backend URL and admin token, then reload this page.');
+    showAdminToast('Question Bank could not be loaded. Check the backend URL and admin token, then reload this page.');
     return;
   }
   function createId() {
     return window.crypto && typeof window.crypto.randomUUID === 'function'
       ? window.crypto.randomUUID()
       : 'product-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+  }
+  function getQuestionUniqueKey(question) {
+    const text = String(question.text || '').trim();
+    if (text && text.toLowerCase() !== 'image-based question') {
+      return text.toLowerCase().replace(/\s+/g, ' ');
+    }
+    return String(question.questionHtml || '').replace(/\s+/g, '').trim();
+  }
+  function getQuestionDisplayText(question) {
+    return String(question.displayText || question.text || '').replace(/\s+\(Copy: [\s\S]*\)$/, '');
+  }
+  function cloneQuestionForTopic(question, topic, displayOrder, usedQuestionKeys) {
+    const sourceText = String(question.text || '').trim();
+    const sourceDisplayText = String(question.displayText || sourceText.replace(/\s+\(Copy: [\s\S]*\)$/, '')).trim();
+    const isImageQuestion = !sourceText || sourceText.toLowerCase() === 'image-based question';
+    const sourceHtml = String(question.questionHtml || '');
+    let copyNumber = 1;
+    while (true) {
+      const copyLabel = 'Copy: ' + topic + (copyNumber === 1 ? '' : ' ' + copyNumber);
+      const text = isImageQuestion
+        ? sourceText || 'Image-based question'
+        : sourceText + ' (' + copyLabel + ')';
+      const questionHtml = isImageQuestion
+        ? sourceHtml + '<span data-clone-key="' + escapeHtml(copyLabel) + '"></span>'
+        : sourceHtml || escapeHtml(sourceText);
+      const questionKey = getQuestionUniqueKey({ text: text, questionHtml: questionHtml });
+      if (!usedQuestionKeys.has(questionKey)) {
+        usedQuestionKeys.add(questionKey);
+        return {
+          ...question,
+          id: createId(),
+          text: text,
+          displayText: sourceDisplayText || 'Image-based question',
+          questionHtml: questionHtml,
+          topic: topic,
+          displayOrder: displayOrder,
+        };
+      }
+      copyNumber += 1;
+    }
   }
   const knownQuestionIds = new Set();
   if (subjects.some(function (subject) { return !subject.productId; })) {
@@ -99,7 +140,7 @@ export default async function init(document, window) {
     window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
     saveAdminCatalog({ products: products, subjects: subjects, questions: questions, tests: tests, deletions: deletions || {} }, window).catch(function (error) {
       console.error('Could not save the Question Bank catalog to the backend.', error);
-      window.alert('The Question Bank change was not saved to the shared database. ' + error.message);
+      showAdminToast('The Question Bank change was not saved to the shared database. ' + error.message);
     });
   }
   function syncTestQuestionCounts(skipSave) {
@@ -302,10 +343,13 @@ export default async function init(document, window) {
     const itemName = type === 'subject' ? subjects[index].name : subjects[Number(subjectView.dataset.subjectIndex)].topics[index];
     const deleteClass = type === 'subject' ? 'delete-subject' : 'delete-topic';
     const title = type === 'subject' ? 'subject' : 'topic';
+    const cloneAction = type === 'topic'
+      ? '<button type="button" class="clone-topic" data-topic-index="' + index + '" role="menuitem" aria-label="Clone topic and its questions"><i class="bi bi-copy"></i>Clone</button>'
+      : '';
     return '<div class="category-card-actions">' +
       '<button type="button" class="edit-' + title + '" data-' + title + '-index="' + index + '" title="Edit ' + title + '" aria-label="Edit ' + title + '"><i class="bi bi-pencil-fill"></i></button>' +
       '<div class="category-menu-wrap"><button type="button" class="category-actions-toggle" aria-label="More actions for ' + escapeHtml(itemName) + '" aria-haspopup="menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg></button>' +
-      '<div class="category-action-menu" role="menu" hidden><button type="button" class="' + deleteClass + '" data-' + title + '-index="' + index + '" role="menuitem"><i class="bi bi-trash3-fill"></i>Delete</button></div></div></div>';
+      '<div class="category-action-menu" role="menu" hidden>' + cloneAction + '<button type="button" class="' + deleteClass + '" data-' + title + '-index="' + index + '" role="menuitem"><i class="bi bi-trash3-fill"></i>Delete</button></div></div></div>';
   }
 
   function renderSubjects() {
@@ -343,20 +387,37 @@ export default async function init(document, window) {
     }).join('') || '<p class="empty-topics">No topics added yet.</p>';
   }
 
+  function getQuestionsForTopic(subjectName, topicName) {
+    return questions.filter(function (question) {
+      return question.subject === subjectName && (topicName ? question.topic === topicName : !question.topic) && question.productId === currentProductId;
+    }).sort(function (left, right) {
+      const leftOrder = left.displayOrder === undefined || left.displayOrder === null || left.displayOrder === ''
+        ? null
+        : Number(left.displayOrder);
+      const rightOrder = right.displayOrder === undefined || right.displayOrder === null || right.displayOrder === ''
+        ? null
+        : Number(right.displayOrder);
+      const leftHasOrder = Number.isFinite(leftOrder);
+      const rightHasOrder = Number.isFinite(rightOrder);
+      if (leftHasOrder && rightHasOrder && leftOrder !== rightOrder) return leftOrder - rightOrder;
+      if (leftHasOrder !== rightHasOrder) return leftHasOrder ? -1 : 1;
+      return questions.indexOf(left) - questions.indexOf(right);
+    });
+  }
+
   function renderQuestions(subjectName, topicName) {
     subjectList.classList.add('question-items');
-    const topicQuestions = questions.filter(function (question) {
-      return question.subject === subjectName && (topicName ? question.topic === topicName : !question.topic) && question.productId === currentProductId;
-    });
+    const topicQuestions = getQuestionsForTopic(subjectName, topicName);
     subjectList.innerHTML = topicQuestions.map(function (question, index) {
       const questionIndex = questions.indexOf(question);
       return '<article class="question-card category-card" data-question-index="' + questionIndex + '">' +
-        '<div class="category-card-head"><div class="category-card-info"><h3>' + escapeHtml(question.text || 'Untitled question') + '</h3><p>Question ' + (index + 1) + '</p></div>' +
+        '<div class="category-card-head"><div class="category-card-info"><h3>' + escapeHtml(getQuestionDisplayText(question) || 'Untitled question') + '</h3><p>Question ' + (index + 1) + '</p></div>' +
         '<div class="category-card-actions">' +
+        '<button type="button" class="question-drag-handle" draggable="true" title="Drag to reorder" aria-label="Drag to reorder question ' + (index + 1) + '"><i class="bi bi-grip-vertical"></i></button>' +
         '<button type="button" class="view-saved-question" data-question-index="' + questionIndex + '" title="View question" aria-label="View question"><i class="bi bi-eye-fill"></i></button>' +
         '<button type="button" class="edit-saved-question" data-question-index="' + questionIndex + '" title="Edit question" aria-label="Edit question"><i class="bi bi-pencil-fill"></i></button>' +
-        '<div class="category-menu-wrap"><button type="button" class="category-actions-toggle" aria-label="More actions for question ' + (index + 1) + '" aria-haspopup="menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg></button>' +
-        '<div class="category-action-menu" role="menu" hidden><button type="button" class="delete-saved-question" data-question-index="' + questionIndex + '" role="menuitem"><i class="bi bi-trash3-fill"></i>Delete</button></div></div>' +
+        '<div class="category-menu-wrap"><button type="button" class="category-actions-toggle" aria-label="Reorder or delete question ' + (index + 1) + '" aria-haspopup="menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg></button>' +
+        '<div class="category-action-menu" role="menu" hidden><button type="button" class="move-question-up" data-question-index="' + questionIndex + '" role="menuitem"' + (index === 0 ? ' disabled' : '') + '><i class="bi bi-arrow-up"></i>Move up</button><button type="button" class="move-question-down" data-question-index="' + questionIndex + '" role="menuitem"' + (index === topicQuestions.length - 1 ? ' disabled' : '') + '><i class="bi bi-arrow-down"></i>Move down</button><button type="button" class="delete-saved-question" data-question-index="' + questionIndex + '" role="menuitem"><i class="bi bi-trash3-fill"></i>Delete</button></div></div>' +
         '</div></div><hr class="category-card-divider" /></article>';
     }).join('') || '<p class="empty-topics">No questions added for this ' + (topicName ? 'topic' : 'subject') + ' yet.</p>';
   }
@@ -453,14 +514,14 @@ export default async function init(document, window) {
     const file = event.target.files?.[0];
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 256 * 1024) {
-      window.alert('Choose a PNG, JPG, or WebP icon smaller than 256 KB.');
+      showAdminToast('Choose a PNG, JPG, or WebP icon smaller than 256 KB.');
       event.target.value = '';
       return;
     }
     const reader = new FileReader();
     reader.onload = function () {
       if (typeof reader.result !== 'string' || !/^data:image\/(?:png|jpeg|webp);base64,/i.test(reader.result)) {
-        window.alert('The selected file could not be read as a supported image.');
+        showAdminToast('The selected file could not be read as a supported image.');
         return;
       }
       editingProductIconDataUrl = reader.result;
@@ -469,7 +530,7 @@ export default async function init(document, window) {
     };
     reader.onerror = function () {
       console.error('Could not read the selected product icon.', reader.error);
-      window.alert('The product icon could not be read. Choose another image and try again.');
+      showAdminToast('The product icon could not be read. Choose another image and try again.');
     };
     reader.readAsDataURL(file);
   });
@@ -747,6 +808,37 @@ export default async function init(document, window) {
       openNameDialog('topic', Number(editTopic.dataset.topicIndex));
       return;
     }
+    const cloneTopic = event.target.closest('.clone-topic');
+    if (cloneTopic) {
+      const subjectIndex = Number(subjectView.dataset.subjectIndex);
+      const subject = subjects[subjectIndex];
+      const topicIndex = Number(cloneTopic.dataset.topicIndex);
+      const sourceTopic = subject && subject.topics[topicIndex];
+      if (!subject || !sourceTopic) return;
+
+      const topicNames = new Set(subject.topics.map(function (topic) { return topic.toLowerCase(); }));
+      const baseName = sourceTopic + ' Copy';
+      let clonedTopic = baseName;
+      let suffix = 2;
+      while (topicNames.has(clonedTopic.toLowerCase())) {
+        clonedTopic = baseName + ' ' + suffix;
+        suffix += 1;
+      }
+
+      const sourceQuestions = getQuestionsForTopic(subject.name, sourceTopic);
+      const usedQuestionKeys = new Set(questions.map(getQuestionUniqueKey));
+      const clonedQuestions = sourceQuestions.map(function (question, index) {
+        return cloneQuestionForTopic(question, clonedTopic, index, usedQuestionKeys);
+      });
+      subject.topics.splice(topicIndex + 1, 0, clonedTopic);
+      if (subject.topicIcons[sourceTopic]) {
+        subject.topicIcons[clonedTopic] = subject.topicIcons[sourceTopic];
+      }
+      questions = questions.concat(clonedQuestions);
+      persistCatalog();
+      renderTopics(subjectIndex);
+      return;
+    }
     const deleteTopic = event.target.closest('.delete-topic');
     if (deleteTopic) {
       const subject = subjects[Number(subjectView.dataset.subjectIndex)];
@@ -790,13 +882,15 @@ export default async function init(document, window) {
     }
     const viewQuestion = event.target.closest('.view-saved-question');
     const editQuestion = event.target.closest('.edit-saved-question');
+    const moveQuestionUp = event.target.closest('.move-question-up');
+    const moveQuestionDown = event.target.closest('.move-question-down');
     const deleteQuestion = event.target.closest('.delete-saved-question');
-    const action = viewQuestion || editQuestion || deleteQuestion;
+    const action = viewQuestion || editQuestion || moveQuestionUp || moveQuestionDown || deleteQuestion;
     if (!action) return;
     const questionIndex = Number(action.dataset.questionIndex);
     const question = questions[questionIndex];
     if (viewQuestion) {
-      document.getElementById('view-question-text').textContent = question.text;
+      document.getElementById('view-question-text').textContent = getQuestionDisplayText(question);
       document.getElementById('view-question-subject').textContent = question.subject;
       document.getElementById('view-question-topic').textContent = question.topic;
       document.getElementById('view-question-difficulty').textContent = question.difficulty || 'Medium';
@@ -809,6 +903,20 @@ export default async function init(document, window) {
     } else if (editQuestion) {
       const subject = subjects[Number(subjectView.dataset.subjectIndex)];
       navigate('fmge-add-question?product=' + encodeURIComponent(subjectView.dataset.product || '') + '&productId=' + encodeURIComponent(currentProductId || '') + '&subject=' + encodeURIComponent(subject.name) + '&topic=' + encodeURIComponent(subjectView.dataset.topic || '') + '&edit=' + questionIndex);
+    } else if (moveQuestionUp || moveQuestionDown) {
+      const subject = subjects[Number(subjectView.dataset.subjectIndex)];
+      const topicName = subjectView.dataset.topic || null;
+      const topicQuestions = getQuestionsForTopic(subject.name, topicName);
+      const currentPosition = topicQuestions.indexOf(question);
+      const nextPosition = currentPosition + (moveQuestionUp ? -1 : 1);
+      if (currentPosition < 0 || nextPosition < 0 || nextPosition >= topicQuestions.length) return;
+      topicQuestions.splice(currentPosition, 1);
+      topicQuestions.splice(nextPosition, 0, question);
+      topicQuestions.forEach(function (item, index) {
+        item.displayOrder = index;
+      });
+      renderQuestions(subject.name, topicName);
+      persistCatalog();
     } else if (deleteQuestion && window.confirm('Delete this question and remove it from any test selections?')) {
       const deletedQuestionId = String(question.id);
       questions.splice(questionIndex, 1);
@@ -821,6 +929,68 @@ export default async function init(document, window) {
       renderQuestions(subjectView.dataset.subjectIndex && subjects[Number(subjectView.dataset.subjectIndex)].name, subjectView.dataset.topic);
     }
   });
+  let draggedQuestionIndex = null;
+  let draggedQuestionCard = null;
+  function clearQuestionDragState() {
+    if (draggedQuestionCard) draggedQuestionCard.classList.remove('question-dragging');
+    subjectList.querySelectorAll('.question-card').forEach(function (card) {
+      card.classList.remove('drop-before', 'drop-after');
+    });
+    draggedQuestionIndex = null;
+    draggedQuestionCard = null;
+  }
+  subjectList.addEventListener('dragstart', function (event) {
+    const handle = event.target.closest('.question-drag-handle');
+    if (!handle) return;
+    const card = handle.closest('.question-card');
+    if (!card || !event.dataTransfer) return;
+    draggedQuestionIndex = Number(card.dataset.questionIndex);
+    draggedQuestionCard = card;
+    card.classList.add('question-dragging');
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(draggedQuestionIndex));
+  });
+  subjectList.addEventListener('dragover', function (event) {
+    const targetCard = event.target.closest('.question-card');
+    if (!draggedQuestionCard || !targetCard || targetCard === draggedQuestionCard) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    subjectList.querySelectorAll('.question-card').forEach(function (card) {
+      card.classList.remove('drop-before', 'drop-after');
+    });
+    const targetBounds = targetCard.getBoundingClientRect();
+    targetCard.classList.add(
+      event.clientY > targetBounds.top + targetBounds.height / 2 ? 'drop-after' : 'drop-before',
+    );
+  });
+  subjectList.addEventListener('drop', function (event) {
+    const targetCard = event.target.closest('.question-card');
+    if (!draggedQuestionCard || !targetCard || !event.dataTransfer) return;
+    event.preventDefault();
+    const sourceQuestion = questions[draggedQuestionIndex];
+    const targetQuestion = questions[Number(targetCard.dataset.questionIndex)];
+    const subject = subjects[Number(subjectView.dataset.subjectIndex)];
+    if (!sourceQuestion || !targetQuestion || !subject || sourceQuestion === targetQuestion) {
+      clearQuestionDragState();
+      return;
+    }
+
+    const topicName = subjectView.dataset.topic || null;
+    const orderedQuestions = getQuestionsForTopic(subject.name, topicName);
+    const sourcePosition = orderedQuestions.indexOf(sourceQuestion);
+    const targetBounds = targetCard.getBoundingClientRect();
+    const dropAfter = event.clientY > targetBounds.top + targetBounds.height / 2;
+    orderedQuestions.splice(sourcePosition, 1);
+    const targetPosition = orderedQuestions.indexOf(targetQuestion) + (dropAfter ? 1 : 0);
+    orderedQuestions.splice(targetPosition, 0, sourceQuestion);
+    orderedQuestions.forEach(function (question, index) {
+      question.displayOrder = index;
+    });
+    clearQuestionDragState();
+    renderQuestions(subject.name, topicName);
+    persistCatalog();
+  });
+  subjectList.addEventListener('dragend', clearQuestionDragState);
   document.addEventListener('mousedown', function (event) {
     if (event.target.closest('.category-card-actions')) return;
     subjectList.querySelectorAll('.category-action-menu').forEach(function (menu) { menu.hidden = true; });
