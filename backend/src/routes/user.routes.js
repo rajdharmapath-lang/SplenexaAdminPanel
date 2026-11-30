@@ -7,5 +7,6 @@ const router = express.Router();
 router.use(requireAuth);
 router.get('/me', userController.getMe);
 router.patch('/profile', userController.updateProfile);
+router.post('/assessment-resets/:assessmentId/consume', userController.consumeAssessmentReset);
 
 module.exports = router;

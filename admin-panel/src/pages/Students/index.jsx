@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import AccountMenu from '../../components/AccountMenu';
-import { loadAdminAppUsers } from '../../services/questionBankApi';
+import { loadAdminAppUsers, loadAdminCatalog, resetAdminAppUserAssessment } from '../../services/questionBankApi';
+import { showAdminToast } from '../../services/adminToast';
 import './styles.css';
 
 const PAGE_SIZE = 10;
@@ -46,6 +47,13 @@ function StudentsPage() {
   const [registrationFilter, setRegistrationFilter] = useState('');
   const [page, setPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState(null);
+  const [actionMenuUserId, setActionMenuUserId] = useState(null);
+  const [resetAssessmentUser, setResetAssessmentUser] = useState(null);
+  const [resetAssessments, setResetAssessments] = useState([]);
+  const [resetAssessmentId, setResetAssessmentId] = useState('');
+  const [resetAssessmentLoading, setResetAssessmentLoading] = useState(false);
+  const [resetAssessmentError, setResetAssessmentError] = useState('');
+  const [resetSubmitting, setResetSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -112,6 +120,56 @@ function StudentsPage() {
     setProfileFilter('');
     setRegistrationFilter('');
     setPage(1);
+  }
+
+  async function openAssessmentReset(user) {
+    setActionMenuUserId(null);
+    setResetAssessmentUser(user);
+    setResetAssessmentId('');
+    setResetAssessments([]);
+    setResetAssessmentError('');
+    setResetAssessmentLoading(true);
+    try {
+      const catalog = await loadAdminCatalog(window);
+      const assessments = catalog.tests
+        .filter((test) =>
+          (test.startDateTimeEnabled && test.startAt) ||
+          (test.endDateTimeEnabled && test.endAt),
+        )
+        .map((test) => {
+          return {
+            id: String(test.id),
+            label: test.topic?.trim() || test.title?.trim() || 'Untitled assessment',
+          };
+        })
+        .sort((left, right) => left.label.localeCompare(right.label));
+      setResetAssessments(assessments);
+    } catch (loadError) {
+      setResetAssessmentError(loadError.message);
+    } finally {
+      setResetAssessmentLoading(false);
+    }
+  }
+
+  async function applyAssessmentReset() {
+    if (!resetAssessmentUser || !resetAssessmentId || resetSubmitting) return;
+    setResetSubmitting(true);
+    try {
+      await resetAdminAppUserAssessment(resetAssessmentUser.id, resetAssessmentId, window);
+      setResetAssessmentUser(null);
+      showAdminToast('Assessment reset successfully. The user can retry while it is scheduled.', 'success');
+    } catch (resetError) {
+      showAdminToast(`Assessment reset failed. ${resetError.message}`);
+    } finally {
+      setResetSubmitting(false);
+    }
+  }
+
+  function closeAssessmentReset() {
+    if (resetSubmitting) return;
+    setResetAssessmentUser(null);
+    setResetAssessmentId('');
+    setResetAssessmentError('');
   }
 
   function exportUsers() {
@@ -260,7 +318,7 @@ function StudentsPage() {
                       <th>Registered</th>
                       <th>Last Login</th>
                       <th>Status</th>
-                      <th>Details</th>
+                      <th>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -311,14 +369,35 @@ function StudentsPage() {
                             </span>
                           </td>
                           <td>
-                            <button
-                              className="action-button"
-                              type="button"
-                              aria-label={`View details for ${name}`}
-                              onClick={() => setSelectedUser(user)}
-                            >
-                              <i className="bi bi-eye" aria-hidden="true" />
-                            </button>
+                            <div className="action-cell">
+                              <button
+                                className="action-button"
+                                type="button"
+                                aria-label={`View details for ${name}`}
+                                onClick={() => setSelectedUser(user)}
+                              >
+                                <i className="bi bi-eye" aria-hidden="true" />
+                              </button>
+                              <div className="more-wrap">
+                                <button
+                                  className="action-button"
+                                  type="button"
+                                  aria-label={`More actions for ${name}`}
+                                  aria-expanded={actionMenuUserId === user.id}
+                                  onClick={() => setActionMenuUserId((current) => current === user.id ? null : user.id)}
+                                >
+                                  <i className="bi bi-three-dots-vertical" aria-hidden="true" />
+                                </button>
+                                {actionMenuUserId === user.id && (
+                                  <div className="more-menu" role="menu">
+                                    <button type="button" role="menuitem" onClick={() => openAssessmentReset(user)}>
+                                      <i className="bi bi-arrow-counterclockwise" aria-hidden="true" />
+                                      Reset Assessment
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -377,6 +456,61 @@ function StudentsPage() {
               <div className="detail-item"><span>Last Login</span><strong>{formatDateTime(selectedUser.lastLoginAt)}</strong></div>
               <div className="detail-item"><span>Last Profile Update</span><strong>{formatDate(selectedUser.updatedAt)}</strong></div>
               <div className="detail-item"><span>App User ID</span><strong>{selectedUser.id}</strong></div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {resetAssessmentUser && (
+        <div
+          className="modal-backdrop is-open"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeAssessmentReset();
+          }}
+        >
+          <section className="modal reset-assessment-modal" role="dialog" aria-modal="true" aria-labelledby="reset-assessment-title">
+            <div className="modal-header">
+              <div>
+                <h2 id="reset-assessment-title">Reset Assessment</h2>
+                <p>Choose a scheduled assessment to let {resetAssessmentUser.name?.trim() || 'this user'} attempt it again during its scheduled window.</p>
+              </div>
+              <button className="button button-secondary" type="button" onClick={closeAssessmentReset} disabled={resetSubmitting}>Close</button>
+            </div>
+            <div className="form-field">
+              <label htmlFor="reset-assessment-select">Assessment</label>
+              <select
+                className="form-control"
+                id="reset-assessment-select"
+                value={resetAssessmentId}
+                onChange={(event) => setResetAssessmentId(event.target.value)}
+                disabled={resetAssessmentLoading || Boolean(resetAssessmentError) || resetAssessments.length === 0}
+              >
+                <option value="">
+                  {resetAssessmentLoading ? 'Loading scheduled assessments…' : 'Select an assessment'}
+                </option>
+                {resetAssessments.map((assessment) => (
+                  <option value={assessment.id} key={assessment.id}>{assessment.label}</option>
+                ))}
+              </select>
+              {resetAssessmentError ? (
+                <span className="form-error" role="alert">Assessments could not be loaded: {resetAssessmentError}</span>
+              ) : !resetAssessmentLoading && resetAssessments.length === 0 ? (
+                <span className="form-hint">No scheduled assessments are available to reset.</span>
+              ) : (
+                <span className="form-hint">The reset applies only to this user and assessment.</span>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button className="button button-secondary" type="button" onClick={closeAssessmentReset} disabled={resetSubmitting}>Cancel</button>
+              <button
+                className="button button-primary"
+                type="button"
+                onClick={applyAssessmentReset}
+                disabled={!resetAssessmentId || resetAssessmentLoading || Boolean(resetAssessmentError) || resetSubmitting}
+              >
+                {resetSubmitting ? 'Applying…' : 'Apply Reset'}
+              </button>
             </div>
           </section>
         </div>

@@ -115,6 +115,16 @@ function CreateTestPage() {
                 <span></span>
               </label>
             </div>
+            <div className="parent-subject-toggle" id="topic-assessment-toggle-field" style={{ display: "none" }}>
+              <div>
+                <b>Create an assessment for this topic</b>
+                <p>Save separate schedule, marks, and duration settings for the topic.</p>
+              </div>
+              <label className="sw" htmlFor="topic-assessment-enabled">
+                <input id="topic-assessment-enabled" type="checkbox" aria-label="Create an assessment for this topic" />
+                <span></span>
+              </label>
+            </div>
             <div className="g2" id="test-topic-field" style={{ marginBottom: "22px" }}>
               <div id="test-topic-name-field">
                 <label className="f" htmlFor="test-topic">
@@ -131,6 +141,7 @@ function CreateTestPage() {
                 </div>
               </div>
             </div>
+            <div id="assessment-options">
             <div className="g2">
               <div className="dtb">
                 <div className="dh">
@@ -254,6 +265,7 @@ function CreateTestPage() {
                   </span>
                 </div>
               </div>
+              </div>
             </div>
           </div>
           <div className="card question-selection-card" id="question-selection-card" hidden>
@@ -279,7 +291,7 @@ function CreateTestPage() {
               </section>
             </div>
           </div>
-          <div className="card" style={{ paddingBottom: "18px" }}>
+          <div className="card" id="notification-options" style={{ paddingBottom: "18px" }}>
             <h3 style={{ marginBottom: "2px" }}>
               <i className="bi bi-bell-fill"></i>
               Notification Schedule

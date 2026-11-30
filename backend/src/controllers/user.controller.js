@@ -1,4 +1,5 @@
 const userRepository = require('../db/user.repository');
+const assessmentResetRepository = require('../db/assessment-reset.repository');
 const feePlanRepository = require('../db/fee-plan.repository');
 const questionBankRepository = require('../db/question-bank.repository');
 const indianStates = require('../data/indian-states');
@@ -48,6 +49,55 @@ async function listAdminAppUsers(_req, res, next) {
   }
 }
 
+async function resetAdminAppUserAssessment(req, res, next) {
+  const userId = req.params.userId;
+  const assessmentId = typeof req.body?.assessmentId === 'string'
+    ? req.body.assessmentId.trim()
+    : '';
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId || '') ||
+    !assessmentId ||
+    assessmentId.length > 128
+  ) {
+    return res.status(400).json({ message: 'Select a valid app user and assessment.' });
+  }
+
+  try {
+    const [user, test] = await Promise.all([
+      userRepository.getUserById(userId),
+      questionBankRepository.getTestSchedule(assessmentId),
+    ]);
+    if (!user) return res.status(404).json({ message: 'App user not found.' });
+    if (!test) return res.status(404).json({ message: 'Assessment not found.' });
+    const isScheduled = Boolean(
+      (test.startDateTimeEnabled && test.startAt) ||
+      (test.endDateTimeEnabled && test.endAt)
+    );
+    if (!isScheduled) {
+      return res.status(400).json({ message: 'Only scheduled assessments can be reset.' });
+    }
+
+    await assessmentResetRepository.createAssessmentReset(userId, assessmentId);
+    return res.json({ reset: true, assessmentId });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function consumeAssessmentReset(req, res, next) {
+  const assessmentId = String(req.params.assessmentId || '').trim();
+  if (!assessmentId || assessmentId.length > 128) {
+    return res.status(400).json({ message: 'A valid assessment ID is required.' });
+  }
+
+  try {
+    const consumed = await assessmentResetRepository.consumeAssessmentReset(req.user.id, assessmentId);
+    return res.json({ consumed });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function updateProfile(req, res, next) {
   const { name, state, batchYear, email } = req.body || {};
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : email;
@@ -84,4 +134,10 @@ async function updateProfile(req, res, next) {
   }
 }
 
-module.exports = { getMe, listAdminAppUsers, updateProfile };
+module.exports = {
+  getMe,
+  listAdminAppUsers,
+  resetAdminAppUserAssessment,
+  consumeAssessmentReset,
+  updateProfile,
+};

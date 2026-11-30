@@ -186,6 +186,21 @@ export async function loadAdminAppUsers(window) {
   return response.users;
 }
 
+export async function resetAdminAppUserAssessment(userId, assessmentId, window) {
+  const response = await request(
+    `${APP_USERS_ADMIN_ENDPOINT}/${encodeURIComponent(userId)}/assessment-resets`,
+    {
+      method: 'POST',
+      body: { assessmentId },
+      window,
+    },
+  );
+  if (!response || response.reset !== true) {
+    throw new Error('The backend did not confirm the assessment reset.');
+  }
+  return response;
+}
+
 let saveQueue = Promise.resolve();
 
 export function saveAdminCatalog(catalog, window) {

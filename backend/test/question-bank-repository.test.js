@@ -146,6 +146,47 @@ test('catalog reads product rows and maps them to the Question Bank API shape', 
   }
 });
 
+test('getTestSchedule maps the schedule fields for a single assessment', async () => {
+  const query = {
+    select(columns) {
+      assert.equal(columns, 'test_id, start_date_time_enabled, start_at, end_date_time_enabled, end_at');
+      return this;
+    },
+    eq(column, value) {
+      assert.deepEqual([column, value], ['test_id', 'test-1']);
+      return this;
+    },
+    async maybeSingle() {
+      return {
+        data: {
+          test_id: 'test-1',
+          start_date_time_enabled: true,
+          start_at: '2026-11-30T09:00:00.000Z',
+          end_date_time_enabled: true,
+          end_at: '2026-12-01T09:00:00.000Z',
+        },
+        error: null,
+      };
+    },
+  };
+  mock.method(supabase, 'getClient', () => ({ from: (table) => {
+    assert.equal(table, 'question_bank_tests');
+    return query;
+  } }));
+
+  try {
+    assert.deepEqual(await repository.getTestSchedule('test-1'), {
+      id: 'test-1',
+      startDateTimeEnabled: true,
+      startAt: '2026-11-30T09:00:00.000Z',
+      endDateTimeEnabled: true,
+      endAt: '2026-12-01T09:00:00.000Z',
+    });
+  } finally {
+    mock.restoreAll();
+  }
+});
+
 test('app catalog exposes free products and only entitled paid Question Bank content', async () => {
   mock.method(repository, 'getCatalog', async () => ({
     products: [

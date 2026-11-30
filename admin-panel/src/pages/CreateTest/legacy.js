@@ -18,6 +18,10 @@ export default async function init(document, window) {
   const topicIconField = $('topic-icon-field');
   const parentSubjectToggleField = $('parent-subject-toggle-field');
   const parentSubjectToggle = $('use-parent-subject');
+  const topicAssessmentToggle = $('topic-assessment-enabled');
+  const topicAssessmentToggleField = $('topic-assessment-toggle-field');
+  const assessmentOptions = $('assessment-options');
+  const notificationOptions = $('notification-options');
   const topicInput = $('test-topic');
   const selectionToggle = $('question-selection-enabled');
   const selectionCard = $('question-selection-card');
@@ -59,6 +63,7 @@ export default async function init(document, window) {
       : selectedProduct.name === 'FMGE Q-Bank' || subjects.some(subject => subject.productId === selectedProduct.id && subject.topics.length > 0)
     : topicMode;
   const isTopicMode = topicMode;
+  if (isTopicMode) topicAssessmentToggle.checked = true;
   parentSubjectToggle.checked = isTopicMode || topicsEnabled;
   const productId = selectedProduct?.id || productIdParam;
   const productName = selectedProduct?.name || productParam;
@@ -192,22 +197,30 @@ export default async function init(document, window) {
   }
 
   function updateNameMode() {
-    $('create-test-submit').lastChild.textContent = isTopicMode ? ' Create Topic' : ' Create Test';
+    $('create-test-submit').lastChild.textContent = isTopicMode
+      ? topicAssessmentToggle.checked ? ' Create Assessment' : ' Create Topic'
+      : ' Create Test';
     if (isTopicMode) {
-      $('create-flow-title').textContent = 'Create Topic';
+      $('create-flow-title').textContent = topicAssessmentToggle.checked ? 'Create Topic Assessment' : 'Create Topic';
       $('test-name-label').childNodes[0].textContent = 'Topic Name';
       $('test-name').placeholder = 'Enter topic name';
       parentSubjectToggleField.style.display = 'none';
+      topicAssessmentToggleField.style.display = '';
+      assessmentOptions.style.display = topicAssessmentToggle.checked ? '' : 'none';
+      notificationOptions.style.display = topicAssessmentToggle.checked ? '' : 'none';
       topicField.style.display = '';
       testTopicNameField.style.display = 'none';
       testIconField.style.display = 'none';
       topicIconField.style.display = '';
-      $('create-test-description').textContent = 'Add a topic under ' + subjectParam + '.';
+      $('create-test-description').textContent = 'Add a topic under ' + subjectParam + '. Enable the assessment option to save its own schedule and scoring details.';
     } else if (parentSubjectToggle.checked) {
       $('create-flow-title').textContent = 'Create Test';
       $('test-name-label').childNodes[0].textContent = 'Test Name';
       $('test-name').placeholder = 'Enter test name';
       parentSubjectToggleField.style.display = '';
+      topicAssessmentToggleField.style.display = 'none';
+      assessmentOptions.style.display = '';
+      notificationOptions.style.display = '';
       topicField.style.display = '';
       testTopicNameField.style.display = '';
       testIconField.style.display = '';
@@ -218,6 +231,9 @@ export default async function init(document, window) {
       $('test-name-label').childNodes[0].textContent = 'Test Name';
       $('test-name').placeholder = 'Enter test name';
       parentSubjectToggleField.style.display = '';
+      topicAssessmentToggleField.style.display = 'none';
+      assessmentOptions.style.display = '';
+      notificationOptions.style.display = '';
       topicField.style.display = 'none';
       testTopicNameField.style.display = '';
       testIconField.style.display = '';
@@ -227,6 +243,13 @@ export default async function init(document, window) {
     refreshQuestionSelection(true);
   }
   updateNameMode();
+  topicAssessmentToggle.addEventListener('change', () => {
+    const enabled = topicAssessmentToggle.checked;
+    assessmentOptions.style.display = enabled ? '' : 'none';
+    notificationOptions.style.display = enabled ? '' : 'none';
+    $('create-flow-title').textContent = enabled ? 'Create Topic Assessment' : 'Create Topic';
+    $('create-test-submit').lastChild.textContent = enabled ? ' Create Assessment' : ' Create Topic';
+  });
   $('test-icon-code').addEventListener('input', () => updateIconPreview('test-icon-code', 'test-icon-preview', 'bi bi-clipboard2-check-fill'));
   $('topic-icon-code').addEventListener('input', () => updateIconPreview('topic-icon-code', 'topic-icon-preview', 'bi bi-bookmark-fill'));
   parentSubjectToggle.addEventListener('change', updateNameMode);
@@ -383,9 +406,10 @@ export default async function init(document, window) {
     }
     let startAt = null;
     let endAt = null;
-    const startDateTimeEnabled = !isTopicMode && $('test-start-enabled').checked;
-    const endDateTimeEnabled = !isTopicMode && $('test-end-enabled').checked;
-    if (!isTopicMode) {
+    const createAssessment = !isTopicMode || topicAssessmentToggle.checked;
+    const startDateTimeEnabled = createAssessment && $('test-start-enabled').checked;
+    const endDateTimeEnabled = createAssessment && $('test-end-enabled').checked;
+    if (createAssessment) {
       startAt = getDateTime('test-start-date', 'test-start-time', startDateTimeEnabled, 'start');
       if (startAt === undefined) return;
       endAt = getDateTime('test-end-date', 'test-end-time', endDateTimeEnabled, 'end');
@@ -397,7 +421,7 @@ export default async function init(document, window) {
       }
     }
     const durationMinutes = Number($('hh').value) * 60 + Number($('mm').value);
-    if (durationToggle.checked && durationMinutes < 1) {
+    if (createAssessment && durationToggle.checked && durationMinutes < 1) {
       showAdminToast('Set a test duration greater than zero, or turn off the time limit.');
       $('hh').focus();
       return;
@@ -418,7 +442,7 @@ export default async function init(document, window) {
     if (topicName && topicIconValue) subject.topicIcons[topicName] = topicIconValue;
     saveSubjects();
 
-    if (isTopicMode) {
+    if (isTopicMode && !createAssessment) {
       try {
         await saveAdminCatalog({ products, subjects, questions, tests }, window);
       } catch (error) {
@@ -438,15 +462,23 @@ export default async function init(document, window) {
       : matchingQuestions(questionScope()).length;
     const marksPerQuestion = $('marks-enabled').checked ? Math.max(0, Number($('marks-per-question').value) || 0) : 0;
     const negativeMarking = $('negative-marking-enabled').checked ? Math.max(0, Number($('negative-marking').value) || 0) : 0;
+    const existingTopicTestIndex = isTopicMode
+      ? tests.findIndex(savedTest =>
+        String(savedTest.productId) === String(currentProductId) &&
+        String(savedTest.subjectId) === String(subject.id) &&
+        String(savedTest.topic || '').trim().toLowerCase() === topicName.trim().toLowerCase())
+      : -1;
+    const existingTopicTest = existingTopicTestIndex >= 0 ? tests[existingTopicTestIndex] : null;
     const test = {
-      id: makeId(),
+      ...(existingTopicTest || {}),
+      id: existingTopicTest ? existingTopicTest.id : makeId(),
       productId: currentProductId,
       title: name,
-      iconBootstrapClass: testIconValue,
+      iconBootstrapClass: testIconValue || existingTopicTest?.iconBootstrapClass || '',
       addTopicUnderTest: useTopic,
       subjectId: subject.id,
       topic: topicName || null,
-      topicIconBootstrapClass: topicName ? topicIconValue : '',
+      topicIconBootstrapClass: topicName ? topicIconValue || existingTopicTest?.topicIconBootstrapClass || '' : '',
       questionIds: selectionToggle.checked ? [...selectedQuestionIds] : [],
       questionSelectionEnabled: selectionToggle.checked,
       totalQuestions: totalQuestions,
@@ -461,21 +493,24 @@ export default async function init(document, window) {
       endAt: endAt,
       durationEnabled: durationToggle.checked,
       durationMinutes: durationToggle.checked ? durationMinutes : null,
-      isPublished: false,
-      createdAt: new Date().toISOString()
+      isPublished: existingTopicTest ? existingTopicTest.isPublished : false,
+      createdAt: existingTopicTest ? existingTopicTest.createdAt : new Date().toISOString()
     };
-    tests = tests.concat(test);
+    const testsBeforeSave = tests;
+    tests = existingTopicTestIndex >= 0
+      ? tests.map((savedTest, index) => index === existingTopicTestIndex ? test : savedTest)
+      : tests.concat(test);
     window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
     try {
       await saveAdminCatalog({ products, subjects, questions, tests }, window);
     } catch (error) {
-      tests = tests.filter(function (savedTest) { return savedTest.id !== test.id; });
+      tests = testsBeforeSave;
       window.sessionStorage.setItem('fmge-question-bank-tests', JSON.stringify(tests));
       console.error('Could not save the test to the shared Question Bank.', error);
       showAdminToast('The test was not saved to the shared database. ' + error.message);
       return;
     }
-    if (isNewSubject || isNewTopic) showAdminToast('Task Successfully Completed', 'success');
+    if (isTopicMode || isNewSubject || isNewTopic) showAdminToast('Task Successfully Completed', 'success');
     const query = new URLSearchParams({ productId: currentProductId, product: product, subject: subjectName });
     if (topicName) query.set('topic', topicName);
     navigate('fmge-question-bank?' + query.toString());

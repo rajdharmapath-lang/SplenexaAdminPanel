@@ -80,6 +80,24 @@ async function getProductNames() {
   }));
 }
 
+async function getTestSchedule(testId) {
+  const result = await supabase
+    .getClient()
+    .from('question_bank_tests')
+    .select('test_id, start_date_time_enabled, start_at, end_date_time_enabled, end_at')
+    .eq('test_id', testId)
+    .maybeSingle();
+  if (result.error) throw result.error;
+  if (!result.data) return null;
+  return {
+    id: result.data.test_id,
+    startDateTimeEnabled: result.data.start_date_time_enabled,
+    startAt: result.data.start_at,
+    endDateTimeEnabled: result.data.end_date_time_enabled,
+    endAt: result.data.end_at,
+  };
+}
+
 async function saveCatalog(catalog) {
   const parameters = {
     p_products: catalog.products,
@@ -93,4 +111,4 @@ async function saveCatalog(catalog) {
   return data;
 }
 
-module.exports = { getCatalog, getProductNames, saveCatalog };
+module.exports = { getCatalog, getProductNames, getTestSchedule, saveCatalog };
