@@ -68,7 +68,7 @@ export async function loadAdminStudyFileForEditor(fileId, window) {
   return result;
 }
 
-async function uploadToStorage(file, intent, onProgress) {
+export async function uploadToStorage(file, intent, onProgress) {
   if (
     !intent ||
     typeof intent.fileId !== 'string' ||
@@ -87,7 +87,7 @@ async function uploadToStorage(file, intent, onProgress) {
       metadata: {
         bucketName: intent.bucketName,
         objectName: intent.objectPath,
-        contentType: file.type,
+        contentType: intent.mimeType || file.type,
         cacheControl: '3600',
       },
       chunkSize: 6 * 1024 * 1024,

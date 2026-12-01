@@ -88,6 +88,17 @@
    entitlements to open a file. PDF text highlights are saved to the signed-in
    user's account and sync across devices. The migration must be applied to
    the same Supabase project used by the backend before enabling uploads.
+10. Apply `backend/supabase/migrations/20261202000000_create_video_library.sql`
+    to configure the private `Video` bucket and create the `study_videos`
+    metadata table. Videos can be up to 10 GB and 2 hours long; 1080p is
+    recommended but not enforced. If the Supabase project's global upload limit
+    is lower than 10 GB, raise it in the project settings as well. The admin
+    uploads resumable videos to
+    `videos/<subject>/` and thumbnails to `thumbnails/<subject>/` in that
+    bucket. Published videos marked for the course curriculum appear in the
+    mobile Video Library, where playback requires an active `video-library`
+    entitlement. Apply the migration to the same Supabase project used by the
+    backend before uploading videos.
 
 For production, deploy the backend and Edge Function on runtimes with
 automatically synchronized system clocks (NTP). The app session JWT uses the

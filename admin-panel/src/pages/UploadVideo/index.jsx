@@ -63,7 +63,14 @@ function UploadVideoPage() {
                     *
                   </s>
                 </label>
-                <input className="in" placeholder="Enter video title (e.g. Cardiovascular System - Part 1)" />
+                <input
+                  className="in"
+                  id="video-title"
+                  name="videoTitle"
+                  maxLength="180"
+                  required
+                  placeholder="Enter video title (e.g. Cardiovascular System - Part 1)"
+                />
                 <div className="g2">
                   <div>
                     <label className="f">
@@ -74,36 +81,29 @@ function UploadVideoPage() {
                       </s>
                     </label>
                     <div className="sl">
-                      <select>
-                        <option>
-                          Select Subject
+                      <select id="video-subject" aria-label="Subject" defaultValue="" required>
+                        <option value="">
+                          Select subject
                         </option>
-                        <option>
-                          Medicine
-                        </option>
-                        <option>
-                          Surgery
-                        </option>
-                      </select>
-                      <i className="bi bi-chevron-down"></i>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="f">
-                      Topic
-                      {" "}
-                      <s>
-                        *
-                      </s>
-                    </label>
-                    <div className="sl">
-                      <select>
-                        <option>
-                          Select Topic
-                        </option>
-                        <option>
-                          Cardiology
-                        </option>
+                        <option value="Anatomy">Anatomy</option>
+                        <option value="Physiology">Physiology</option>
+                        <option value="Biochemistry">Biochemistry</option>
+                        <option value="Microbiology">Microbiology</option>
+                        <option value="Pathology">Pathology</option>
+                        <option value="Pharmacology">Pharmacology</option>
+                        <option value="Forensic Medicine">Forensic Medicine</option>
+                        <option value="PSM">PSM</option>
+                        <option value="Ophthalmology">Ophthalmology</option>
+                        <option value="ENT">ENT</option>
+                        <option value="Medicine">Medicine</option>
+                        <option value="Surgery">Surgery</option>
+                        <option value="Obs and Gynge">Obs and Gynge</option>
+                        <option value="Pediatrics">Pediatrics</option>
+                        <option value="Anaesthesia">Anaesthesia</option>
+                        <option value="Dermatology">Dermatology</option>
+                        <option value="Psychiatry">Psychiatry</option>
+                        <option value="Orthopaedics">Orthopaedics</option>
+                        <option value="Radiology">Radiology</option>
                       </select>
                       <i className="bi bi-chevron-down"></i>
                     </div>
@@ -112,30 +112,13 @@ function UploadVideoPage() {
                     <label className="f">
                       Instructor
                     </label>
-                    <div className="sl">
-                      <select>
-                        <option>
-                          Select Instructor
-                        </option>
-                      </select>
-                      <i className="bi bi-chevron-down"></i>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="f">
-                      Language
-                    </label>
-                    <div className="sl">
-                      <select>
-                        <option>
-                          English
-                        </option>
-                        <option>
-                          Hindi
-                        </option>
-                      </select>
-                      <i className="bi bi-chevron-down"></i>
-                    </div>
+                    <input
+                      className="in"
+                      type="text"
+                      id="video-instructor"
+                      name="instructor"
+                      placeholder="Enter instructor name"
+                    />
                   </div>
                 </div>
                 <label className="f">
@@ -167,7 +150,12 @@ function UploadVideoPage() {
                     <span className="sep"></span>
                     <i className="bi bi-link-45deg"></i>
                   </div>
-                  <div className="b" contentEditable="true" data-ph="Enter video description, key points, learning objectives..."></div>
+                  <div
+                    className="b"
+                    id="video-description"
+                    contentEditable="true"
+                    data-ph="Enter video description, key points, learning objectives..."
+                  ></div>
                 </div>
               </div>
               <div className="card">
@@ -192,7 +180,44 @@ function UploadVideoPage() {
                     |
                   </b>
                   {" "}
-                  Max file size: 5 GB
+                  Max file size: 10 GB
+                  {" "}
+                  <b>
+                    |
+                  </b>
+                  {" "}
+                  Max duration: 2 hours
+                  {" "}
+                  <b>
+                    |
+                  </b>
+                  {" "}
+                  1080p recommended
+                </div>
+              </div>
+              <div className="card" id="video-upload-progress">
+                <h3 style={{ marginBottom: "6px" }}>
+                  <i className="bi bi-arrow-repeat"></i>
+                  Upload Progress
+                </h3>
+                <div className="up">
+                  <div className="th">
+                    <i className="bi bi-camera-video-fill"></i>
+                  </div>
+                  <div className="m">
+                    <b id="video-upload-name">Select a video to upload</b>
+                    <div>
+                      <span id="video-upload-progress-label">Ready to upload video and thumbnail</span>
+                      <span id="video-upload-progress-speed"></span>
+                    </div>
+                    <div className="pbar">
+                      <i id="video-upload-progress-bar" style={{ width: "0%" }}></i>
+                    </div>
+                  </div>
+                </div>
+                <div className="note">
+                  <i className="bi bi-info-circle-fill"></i>
+                  Video and thumbnail are saved securely in the Video storage bucket.
                 </div>
               </div>
               <div className="card">
@@ -202,125 +227,50 @@ function UploadVideoPage() {
                       <i className="bi bi-image-fill" style={{ color: "var(--navy)" }}></i>
                       Video Thumbnail
                     </h3>
-                    <div className="dz">
+                    <div
+                      className="dz"
+                      id="thumbnail-dropzone"
+                      tabIndex="0"
+                      role="button"
+                      aria-controls="thumbnail-file"
+                    >
+                      <input id="thumbnail-file" type="file" accept="image/jpeg,image/png" />
                       <i className="bi bi-image"></i>
                       <b style={{ fontWeight: "500" }}>
                         Upload Thumbnail
                       </b>
                       <small>
-                        JPG, PNG (1280×720)
+                        JPG or PNG
                       </small>
+                      <strong className="file-name" id="thumbnail-file-name"></strong>
                     </div>
                   </div>
                   <div>
                     <div className="pvh">
-                      Preview
+                      Thumbnail Preview
                     </div>
-                    <div className="pv">
-                      <i className="bi bi-play-circle-fill"></i>
+                    <div className="pv thumbnail-preview">
+                      <img id="thumbnail-preview-image" alt="" hidden />
+                      <i className="bi bi-image" id="thumbnail-preview-placeholder"></i>
                     </div>
+                    <small className="thumbnail-preview-name" id="thumbnail-preview-name">
+                      Thumbnail name will use the video title.
+                    </small>
                   </div>
                 </div>
               </div>
             </div>
             <div className="stack">
               <div className="card">
-                <h3 style={{ marginBottom: "6px" }}>
-                  <i className="bi bi-arrow-repeat"></i>
-                  Upload Progress
+                <h3 style={{ marginBottom: "8px" }}>
+                  <i className="bi bi-play-btn-fill"></i>
+                  Video Preview
                 </h3>
-                <div className="up">
-                  <div className="th">
-                    <i className="bi bi-heart-pulse-fill"></i>
-                  </div>
-                  <div className="m">
-                    <b>
-                      cardiovascular_system_part1.mp4
-                    </b>
-                    <div>
-                      <span>
-                        2.4 GB of 3.1 GB (77%)
-                      </span>
-                      <span>
-                        12.5 MB/s
-                      </span>
-                    </div>
-                    <div className="pbar">
-                      <i></i>
-                    </div>
-                  </div>
-                  <i className="bi bi-x-lg"></i>
-                </div>
-                <div className="note">
-                  <i className="bi bi-info-circle-fill"></i>
-                  Please keep this page open until the upload is complete.
-                </div>
-              </div>
-              <div className="card">
-                <h3 style={{ marginBottom: "6px" }}>
-                  <i className="bi bi-lock-fill" style={{ color: "#0a2f78" }}></i>
-                  Access &amp; Availability
-                </h3>
-                <div className="row" style={{ alignItems: "center", marginTop: "8px" }}>
-                  <label className="f" style={{ margin: "0" }}>
-                    Course Plans
-                    {" "}
-                    <s>
-                      *
-                    </s>
-                  </label>
-                  <div>
-                    <select className="course-plan-select" id="video-course-access" multiple required size="3" aria-label="Course Plans"></select>
-                    <small className="course-plan-help">Choose one or more plans. Hold Ctrl/Cmd to select multiple.</small>
-                  </div>
-                </div>
-                <div className="row">
-                  <label className="f">
-                    Access Type
-                    {" "}
-                    <s>
-                      *
-                    </s>
-                  </label>
-                  <div>
-                    <label className="rd">
-                      <input type="radio" name="a" defaultChecked />
-                      <span className="c"></span>
-                      <span>
-                        <b>
-                          Subscription Only
-                        </b>
-                        <small>
-                          Only students with active subscription can watch
-                        </small>
-                      </span>
-                    </label>
-                    {" "}
-                    <label className="rd">
-                      <input type="radio" name="a" />
-                      <span className="c"></span>
-                      <span>
-                        <b>
-                          Free Preview
-                        </b>
-                        <small>
-                          Available for all students
-                        </small>
-                      </span>
-                    </label>
-                    {" "}
-                    <label className="rd">
-                      <input type="radio" name="a" />
-                      <span className="c"></span>
-                      <span>
-                        <b>
-                          Paid Video (Pay Per View)
-                        </b>
-                        <small>
-                          Students need to purchase this video separately
-                        </small>
-                      </span>
-                    </label>
+                <div className="video-preview">
+                  <video id="video-preview-player" controls playsInline hidden></video>
+                  <div className="video-preview-placeholder" id="video-preview-placeholder">
+                    <i className="bi bi-film"></i>
+                    <span>Select a video file to preview it here.</span>
                   </div>
                 </div>
               </div>
@@ -339,7 +289,7 @@ function UploadVideoPage() {
                   </label>
                   {" "}
                   <label className="rd">
-                    <input type="radio" name="p" />
+                    <input type="radio" name="p" value="Draft" />
                     <span className="c"></span>
                     <span>
                       <b>
@@ -352,7 +302,7 @@ function UploadVideoPage() {
                   </label>
                   {" "}
                   <label className="rd">
-                    <input type="radio" name="p" defaultChecked />
+                    <input type="radio" name="p" value="Published" defaultChecked />
                     <span className="c"></span>
                     <span>
                       <b>
@@ -365,7 +315,7 @@ function UploadVideoPage() {
                   </label>
                   {" "}
                   <label className="rd">
-                    <input type="radio" name="p" />
+                    <input type="radio" name="p" value="Scheduled" />
                     <span className="c"></span>
                     <span>
                       <b>
@@ -377,14 +327,11 @@ function UploadVideoPage() {
                     </span>
                   </label>
                 </div>
-                <div className="sd">
+                <div className="sd" id="video-schedule-field" hidden>
                   <label className="f" style={{ margin: "0" }}>
                     Schedule Date &amp; Time
                   </label>
-                  <div className="in">
-                    <i className="bi bi-calendar3"></i>
-                    Select date and time
-                  </div>
+                  <input className="in" id="video-schedule-at" type="datetime-local" />
                 </div>
               </div>
               <div className="card">
@@ -395,7 +342,7 @@ function UploadVideoPage() {
                 <div className="sg">
                   <div className="tg">
                     <label className="sw">
-                      <input type="checkbox" />
+                      <input type="checkbox" id="video-allow-download" />
                       <span></span>
                     </label>
                     <div>
@@ -409,7 +356,7 @@ function UploadVideoPage() {
                   </div>
                   <div className="tg">
                     <label className="sw">
-                      <input type="checkbox" defaultChecked />
+                      <input type="checkbox" id="video-enable-comments" />
                       <span></span>
                     </label>
                     <div>
@@ -423,7 +370,7 @@ function UploadVideoPage() {
                   </div>
                   <div className="tg">
                     <label className="sw">
-                      <input type="checkbox" />
+                      <input type="checkbox" id="video-featured" />
                       <span></span>
                     </label>
                     <div>
@@ -437,7 +384,7 @@ function UploadVideoPage() {
                   </div>
                   <div className="tg">
                     <label className="sw">
-                      <input type="checkbox" defaultChecked />
+                      <input type="checkbox" id="video-show-in-curriculum" defaultChecked />
                       <span></span>
                     </label>
                     <div>
@@ -461,6 +408,7 @@ function UploadVideoPage() {
                   Publish Video
                 </button>
               </div>
+              <div className="upload-error" id="video-upload-error" role="alert" hidden></div>
             </div>
           </div>
         </div>

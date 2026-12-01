@@ -289,7 +289,7 @@ function UploadPdfPage() {
                     </h2>
                   </div>
                   <label className="check-row">
-                    <input id="allowDownload" type="checkbox" defaultChecked />
+                    <input id="allowDownload" type="checkbox" />
                     {" "}
                     Allow Download
                   </label>

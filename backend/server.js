@@ -10,6 +10,7 @@ const questionBankRoutes = require('./src/routes/question-bank.routes');
 const feePlanRoutes = require('./src/routes/fee-plan.routes');
 const paymentRoutes = require('./src/routes/payment.routes');
 const studyFileRoutes = require('./src/routes/study-file.routes');
+const videoRoutes = require('./src/routes/video.routes');
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -20,6 +21,7 @@ app.use('/api/question-bank', express.json({ limit: '4mb' }), questionBankRoutes
 app.use('/api/fee-plans', express.json({ limit: '1mb' }), feePlanRoutes);
 app.use('/api/payments', express.json({ limit: '16kb' }), paymentRoutes);
 app.use('/api/study-files', express.json({ limit: '64kb' }), studyFileRoutes);
+app.use('/api/videos', express.json({ limit: '64kb' }), videoRoutes);
 app.use('/static/pdfjs', express.static(path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build')));
 app.use('/api/user/assessments/:assessmentId/results', express.json({ limit: '256kb' }));
 app.use(express.json({ limit: '16kb' }));

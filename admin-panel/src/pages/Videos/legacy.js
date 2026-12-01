@@ -1,10 +1,14 @@
 // Behaviour carried over unchanged from the original HTML page.
 // Runs once after the JSX markup mounts; `document`, `window`, `parent` and timers are
 // scoped shims provided by useLegacyScript (see src/legacy/useLegacyScript.js).
+import { loadAdminVideos } from '../../services/videoApi';
+
 export default function init(document, window, parent, setTimeout, setInterval) {
-document.getElementById('upload-video-button').addEventListener('click',function(){
+const uploadButton=document.getElementById('upload-video-button');
+const openUpload=()=> {
  parent.postMessage({type:'fmge-page',label:'Upload Video'},'*');
-});
+};
+uploadButton.addEventListener('click',openUpload);
 const NS='http://www.w3.org/2000/svg',$=i=>document.getElementById(i);
 const el=(p,t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x)e.textContent=x;p.appendChild(e);return e};
 (function(){const s=$('c1'),L=44,R=600,T=6,B=138,H=B-T;
@@ -21,8 +25,214 @@ const el=(p,t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.s
 })();
 const TV=[['High Yield Anatomy Revision',12456,'#0a56a8','t1'],['Medicine Important Questions',8920,'#0b5cc4','t2'],['Surgery MCQs Discussion',6542,'#38aef5','t3'],['Pathology Quick Revision',5820,'#7ccaf7','t4'],['Pharmacology Essential Topics',4210,'#b9e1fa','t5']];
 $('tp').innerHTML=TV.map(t=>`<div><span class="th ${t[3]}"><i class="bi bi-play-circle-fill"></i></span><span>${t[0]}</span><span class="bar"><i style="width:${t[1]/12456*205}px;background:${t[2]}"></i>${t[1].toLocaleString('en-US')} views</span></div>`).join('');
-const RU=[['Cardiovascular System - Part 1','28 Apr 2024','t1'],['Respiratory System - Overview','27 Apr 2024','t2'],['Antibiotics - Important Points','26 Apr 2024','t3'],['ENT Clinical Cases','25 Apr 2024','t1'],['Biochemistry - Enzymes','24 Apr 2024','t3']];
-$('ru').innerHTML=RU.map((r,i)=>`<div><span class="rk ${i==2?'y':''}">${i+1}</span><span class="th ${r[2]}"><i class="bi bi-play-circle-fill"></i></span><span>${r[0]}</span><span class="d">${r[1]}</span></div>`).join('');
-const V=[['Cardiovascular System - Part 1','Medicine','Cardiology','42:18','12,456','28 Apr 2024',1,'t1'],['Respiratory System - Overview','Medicine','Pulmonology','38:25','8,920','27 Apr 2024',1,'t2'],['Antibiotics - Important Points','Pharmacology','Antimicrobials','26:10','6,542','26 Apr 2024',1,'t5'],['ENT Clinical Cases','Surgery','ENT','31:45','5,820','25 Apr 2024',0,'t1'],['Biochemistry - Enzymes','Biochemistry','Enzymes','28:30','4,210','24 Apr 2024',1,'t3']];
-$('rows').innerHTML=V.map((v,i)=>`<tr><td>${i+1}</td><td><span class="th ${v[7]}" style="width:50px;height:28px;margin:2px 0"><i class="bi bi-play-circle-fill"></i></span></td><td>${v[0]}</td><td>${v[1]}</td><td>${v[2]}</td><td class="m">${v[3]}</td><td>${v[4]}</td><td>${v[5]}</td><td><span class="pl ${v[6]?'ok':'pr'}">${v[6]?'Published':'Processing'}</span></td><td><div class="act"><i class="bi bi-eye"></i><i class="bi bi-pencil-fill"></i><i class="bi bi-bar-chart-fill"></i><i class="bi bi-three-dots-vertical"></i></div></td></tr>`).join('');
+let active=true;
+const rows=$('rows');
+const categoryDonut=$('video-category-donut');
+const categoryTotal=$('video-category-total');
+const categoryLegend=$('video-category-legend');
+const statusDonut=$('video-status-donut');
+const statusTotal=$('video-status-total');
+const statusLegend=$('video-status-legend');
+const sortButtons=Array.from(document.querySelectorAll('button[data-sort]'));
+let videos=[];
+let sortField='createdAt';
+let sortDirection=-1;
+
+function setEmptyRow(message){
+ const row=document.createElement('tr');
+ const cell=document.createElement('td');
+ cell.colSpan=9;
+ cell.textContent=message;
+ row.appendChild(cell);
+ rows.replaceChildren(row);
+}
+
+function formatDuration(seconds){
+ if(!Number.isFinite(seconds)||seconds<=0)return '—';
+ return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+}
+
+function formatDate(value){
+ const date=new Date(value);
+ return Number.isNaN(date.getTime())?'—':date.toLocaleDateString();
+}
+
+function getStatus(video){
+ return video.uploadStatus==='uploaded'?video.publishingStatus:'Processing';
+}
+
+function setDonut(donut,totalElement,legend,entries,total){
+ totalElement.textContent=total.toLocaleString('en-US');
+ let offset=0;
+ const segments=entries.filter(entry=>entry.count>0).map((entry,index)=>{
+  const start=offset;
+  offset+=entry.count/total*100;
+  return `${entry.color} ${start}% ${index===entries.length-1?'100%':offset+'%'}`;
+ });
+ donut.style.background=segments.length?`conic-gradient(${segments.join(',')})`:'#e5eef5';
+ legend.replaceChildren();
+ if(!total){
+  const empty=document.createElement('span');
+  empty.textContent='No video data yet.';
+  legend.appendChild(empty);
+  return;
+ }
+ entries.forEach(entry=>{
+  if(!entry.count)return;
+  const item=document.createElement('div');
+  const marker=document.createElement('i');
+  marker.style.background=entry.color;
+  const label=document.createElement('span');
+  label.textContent=entry.label;
+  const count=document.createElement('b');
+  count.textContent=entry.count.toLocaleString('en-US');
+  const percentage=document.createElement('span');
+  percentage.textContent=`(${Math.round(entry.count/total*100)}%)`;
+  item.append(marker,label,count,percentage);
+  legend.appendChild(item);
+ });
+}
+
+function renderDistributions(){
+ const categoryCounts=new Map();
+ const statusCounts=new Map([
+  ['Published',0],
+  ['Processing',0],
+  ['Draft',0],
+  ['Scheduled',0],
+ ]);
+ videos.forEach(video=>{
+  const subject=video.subject||'Other';
+  categoryCounts.set(subject,(categoryCounts.get(subject)||0)+1);
+  const status=getStatus(video);
+  statusCounts.set(status,(statusCounts.get(status)||0)+1);
+ });
+
+ const categoryColors=['#0a56a8','#2da6f0','#1fb57f','#f9a823','#f44f4f','#8b4fe0'];
+ const categories=Array.from(categoryCounts,([label,count],index)=>({
+  label,
+  count,
+  color:categoryColors[index%categoryColors.length],
+ })).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label));
+ const statusColors={
+  Published:'#12b27a',
+  Processing:'#f9a823',
+  Draft:'#2d88f0',
+  Scheduled:'#8b4fe0',
+ };
+ const statuses=Array.from(statusCounts,([label,count])=>({
+  label,
+  count,
+  color:statusColors[label]||'#7b8794',
+ }));
+ setDonut(categoryDonut,categoryTotal,categoryLegend,categories,videos.length);
+ setDonut(statusDonut,statusTotal,statusLegend,statuses,videos.length);
+}
+
+function sortValue(video,field){
+ if(field==='status')return getStatus(video);
+ if(field==='durationSeconds')return Number(video.durationSeconds)||0;
+ if(field==='views')return Number(video.views)||0;
+ if(field==='createdAt')return Date.parse(video.createdAt)||0;
+ return String(video[field]||'');
+}
+
+function renderVideos(){
+ rows.replaceChildren();
+ if(!videos.length){
+  setEmptyRow('No videos uploaded yet.');
+  return;
+ }
+ const sortedVideos=videos.slice().sort((left,right)=>{
+  const a=sortValue(left,sortField);
+  const b=sortValue(right,sortField);
+  const comparison=typeof a==='number'&&typeof b==='number'
+   ?a-b
+   :String(a).localeCompare(String(b),undefined,{numeric:true,sensitivity:'base'});
+  return comparison*sortDirection;
+ });
+ sortedVideos.forEach((video,index)=>{
+  const row=document.createElement('tr');
+  const values=[
+   index+1,
+   null,
+   video.videoTitle,
+   video.subject,
+   formatDuration(video.durationSeconds),
+   '—',
+   formatDate(video.createdAt),
+  ];
+  values.forEach((value,columnIndex)=>{
+   const cell=document.createElement('td');
+   if(columnIndex===1){
+    const thumbnail=document.createElement('span');
+    thumbnail.className='th';
+    thumbnail.style.cssText='width:50px;height:28px;margin:2px 0';
+    const icon=document.createElement('i');
+    icon.className='bi bi-play-circle-fill';
+    thumbnail.appendChild(icon);
+    cell.appendChild(thumbnail);
+   }else{
+    cell.textContent=String(value);
+   }
+   if(columnIndex===4)cell.className='m';
+   row.appendChild(cell);
+  });
+  const statusCell=document.createElement('td');
+  const status=document.createElement('span');
+  const statusText=getStatus(video);
+  const statusClass={
+   Published:'ok',
+   Processing:'pr',
+   Draft:'draft',
+   Scheduled:'scheduled',
+  }[statusText]||'pr';
+  status.className=`pl ${statusClass}`;
+  status.textContent=statusText;
+  statusCell.appendChild(status);
+  row.appendChild(statusCell);
+  const actions=document.createElement('td');
+  actions.textContent='—';
+  row.appendChild(actions);
+  rows.appendChild(row);
+ });
+}
+
+function handleSort(event){
+ const button=event.currentTarget;
+ const field=button.dataset.sort;
+ if(sortField===field)sortDirection*=-1;
+ else{
+  sortField=field;
+  sortDirection=field==='createdAt'||field==='durationSeconds'?-1:1;
+ }
+ sortButtons.forEach(sortButton=>{
+  const isActive=sortButton.dataset.sort===sortField;
+  sortButton.dataset.direction=isActive?(sortDirection===1?'ascending':'descending'):'';
+  sortButton.closest('th').setAttribute(
+   'aria-sort',
+   isActive?(sortDirection===1?'ascending':'descending'):'none',
+  );
+ });
+ renderVideos();
+}
+
+sortButtons.forEach(button=>{
+ button.addEventListener('click',handleSort);
+ const isActive=button.dataset.sort===sortField;
+ button.dataset.direction=isActive?'descending':'';
+ button.closest('th').setAttribute('aria-sort',isActive?'descending':'none');
+});
+loadAdminVideos(window)
+ .then(result=>{if(active){videos=result;renderDistributions();renderVideos()}})
+ .catch(error=>{
+  if(!active)return;
+  setEmptyRow(`Unable to load videos: ${error.message}`);
+  renderDistributions();
+ });
+return ()=>{
+ active=false;
+ uploadButton.removeEventListener('click',openUpload);
+ sortButtons.forEach(button=>button.removeEventListener('click',handleSort));
+};
 }

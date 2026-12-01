@@ -68,6 +68,7 @@ export default function useLegacyScript(init) {
 
     try {
       const result = init(doc, win, parent, setTimeoutShim, setIntervalShim);
+      if (typeof result === 'function') cleanups.push(result);
       if (result && typeof result.catch === 'function') {
         result.catch((error) => console.error(`[legacy script] ${error.message}`, error));
       }

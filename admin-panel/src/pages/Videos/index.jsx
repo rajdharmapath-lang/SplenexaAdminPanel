@@ -12,7 +12,7 @@ function VideosPage() {
         <div className="top">
           <label className="search">
             <i className="bi bi-search"></i>
-            <input placeholder="Search videos, subjects, topics, instructors..." />
+            <input placeholder="Search videos, subjects, instructors..." />
           </label>
           <div className="r">
             <div className="bell">
@@ -196,134 +196,27 @@ function VideosPage() {
                 Video Category Distribution
               </h3>
               <div className="donutbox">
-                <div className="donut" style={{ background: "conic-gradient(#0a56a8 0 28%,#2da6f0 28% 52%,#1fb57f 52% 71%,#f9a823 71% 87%,#f44f4f 87%)" }}>
+                <div className="donut" id="video-category-donut">
                   <div>
-                    <b>
-                      1,482
-                    </b>
+                    <b id="video-category-total">0</b>
                     Videos
                   </div>
                 </div>
-                <div className="ds">
-                  <div>
-                    <i style={{ background: "#0a56a8" }}></i>
-                    Medicine
-                    <b>
-                      420
-                    </b>
-                    <span>
-                      (28%)
-                    </span>
-                  </div>
-                  <div>
-                    <i style={{ background: "#2da6f0" }}></i>
-                    Surgery
-                    <b>
-                      360
-                    </b>
-                    <span>
-                      (24%)
-                    </span>
-                  </div>
-                  <div>
-                    <i style={{ background: "#1fb57f" }}></i>
-                    Anatomy
-                    <b>
-                      280
-                    </b>
-                    <span>
-                      (19%)
-                    </span>
-                  </div>
-                  <div>
-                    <i style={{ background: "#f9a823" }}></i>
-                    Pathology
-                    <b>
-                      240
-                    </b>
-                    <span>
-                      (16%)
-                    </span>
-                  </div>
-                  <div>
-                    <i style={{ background: "#f44f4f" }}></i>
-                    Pharmacology
-                    <b>
-                      182
-                    </b>
-                    <span>
-                      (12%)
-                    </span>
-                  </div>
-                </div>
+                <div className="ds" id="video-category-legend"></div>
               </div>
-            </div>
-            <div className="card ru">
-              <div className="ch" style={{ marginBottom: "4px" }}>
-                <h3>
-                  Recent Uploads
-                </h3>
-                <a className="va" href="#">
-                  View All
-                </a>
-              </div>
-              <div id="ru" style={{ display: "block" }}></div>
             </div>
             <div className="card">
               <h3>
                 Video Status
               </h3>
               <div className="donutbox">
-                <div className="donut" style={{ background: "conic-gradient(#12b27a 0 84%,#f9a823 84% 91%,#2d88f0 91% 97%,#8b4fe0 97%)" }}>
+                <div className="donut" id="video-status-donut">
                   <div>
-                    <b>
-                      1,482
-                    </b>
+                    <b id="video-status-total">0</b>
                     Videos
                   </div>
                 </div>
-                <div className="ds">
-                  <div>
-                    <i style={{ background: "#12b27a" }}></i>
-                    Published
-                    <b>
-                      1,240
-                    </b>
-                    <span>
-                      (84%)
-                    </span>
-                  </div>
-                  <div>
-                    <i style={{ background: "#f9a823" }}></i>
-                    Processing
-                    <b>
-                      102
-                    </b>
-                    <span>
-                      (7%)
-                    </span>
-                  </div>
-                  <div>
-                    <i style={{ background: "#2d88f0" }}></i>
-                    Draft
-                    <b>
-                      84
-                    </b>
-                    <span>
-                      (6%)
-                    </span>
-                  </div>
-                  <div>
-                    <i style={{ background: "#8b4fe0" }}></i>
-                    Scheduled
-                    <b>
-                      56
-                    </b>
-                    <span>
-                      (3%)
-                    </span>
-                  </div>
-                </div>
+                <div className="ds" id="video-status-legend"></div>
               </div>
             </div>
           </div>
@@ -360,33 +253,14 @@ function VideosPage() {
               <table>
                 <thead>
                   <tr>
-                    <th>
-                      #
-                    </th>
-                    <th>
-                      Thumbnail
-                    </th>
-                    <th>
-                      Video Title
-                    </th>
-                    <th>
-                      Subject
-                    </th>
-                    <th>
-                      Topic
-                    </th>
-                    <th>
-                      Duration
-                    </th>
-                    <th>
-                      Views
-                    </th>
-                    <th>
-                      Upload Date
-                    </th>
-                    <th>
-                      Status
-                    </th>
+                    <th><button className="sort-button" type="button" data-sort="createdAt">#</button></th>
+                    <th><button className="sort-button" type="button" data-sort="thumbnailObjectPath">Thumbnail</button></th>
+                    <th><button className="sort-button" type="button" data-sort="videoTitle">Video Title</button></th>
+                    <th><button className="sort-button" type="button" data-sort="subject">Subject</button></th>
+                    <th><button className="sort-button" type="button" data-sort="durationSeconds">Duration</button></th>
+                    <th><button className="sort-button" type="button" data-sort="views">Views</button></th>
+                    <th><button className="sort-button" type="button" data-sort="createdAt">Upload Date</button></th>
+                    <th><button className="sort-button" type="button" data-sort="status">Status</button></th>
                     <th>
                       Actions
                     </th>
