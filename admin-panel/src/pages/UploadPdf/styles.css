@@ -30,6 +30,7 @@
 .pg-upload-pdf .heading p{margin:6px 0 0;color:#50769a}
 .pg-upload-pdf .actions{display:flex;gap:9px;flex-wrap:wrap}
 .pg-upload-pdf .btn{border:1px solid #d5e7f2;border-radius:9px;padding:10px 14px;background:#fff;color:var(--navy);font-weight:700}
+.pg-upload-pdf .btn:disabled{opacity:.5;cursor:not-allowed}
 .pg-upload-pdf .btn.primary{border-color:var(--navy);color:#fff;background:var(--navy)}
 .pg-upload-pdf .btn.success{border-color:var(--green);color:#fff;background:var(--green)}
 .pg-upload-pdf .btn.danger{border-color:#ffd4d4;color:#c62828;background:#fff}
@@ -61,6 +62,12 @@
 .pg-upload-pdf .field{margin-bottom:13px}
 .pg-upload-pdf .textarea{width:100%;min-height:105px;padding:10px;resize:vertical}
 .pg-upload-pdf .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.pg-upload-pdf .details-publishing-grid{align-items:start}
+.pg-upload-pdf .publishing-options-inline{padding:12px;border:1px solid var(--line);border-radius:9px;background:#f7fcff}
+.pg-upload-pdf .publishing-options-inline .section-title{margin-bottom:10px}
+.pg-upload-pdf .publishing-options-inline .section-title h2{font-size:14px}
+.pg-upload-pdf .publishing-options-inline .field{margin-bottom:10px}
+.pg-upload-pdf .publishing-options-inline .actions{display:flex;gap:8px;flex-wrap:wrap}
 .pg-upload-pdf .full{grid-column:1/-1}
 .pg-upload-pdf .check-row{display:flex;align-items:center;gap:8px;margin:9px 0;color:#527493}
 .pg-upload-pdf .check-row input{accent-color:var(--navy)}
@@ -71,6 +78,7 @@
 .pg-upload-pdf .bar:nth-child(odd){background:linear-gradient(180deg,#012169,#2389ff)}
 .pg-upload-pdf .dropzone{display:grid;place-items:center;min-height:145px;padding:20px;border:2px dashed #7cc9ed;border-radius:12px;color:#50769a;background:#f7fcff;text-align:center}
 .pg-upload-pdf .dropzone strong{display:block;margin-bottom:5px;color:var(--navy);font-size:15px}
+.pg-upload-pdf .dropzone.read-only{opacity:.7;pointer-events:none}
 .pg-upload-pdf .preview{min-height:250px;display:grid;place-items:center;border-radius:10px;color:#527493;background:#eef8fc}
 .pg-upload-pdf .modal{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:#01216966}
 .pg-upload-pdf .modal[hidden]{display:none}
@@ -166,8 +174,14 @@
 .pg-upload-pdf .editor{min-height:120px;padding:12px;border:1px solid #dbeaf3;border-radius:0 0 9px 9px;outline:0;line-height:1.6}
 .pg-upload-pdf .editor:focus{border-color:#59bdd8;box-shadow:0 0 0 3px rgb(22 185 213 / 13%)}
 .pg-upload-pdf .dropzone{min-height:150px}
+.pg-upload-pdf .dropzone.dragover{border-color:var(--blue);background:#eaf5ff}
+.pg-upload-pdf .upload-progress{display:flex;align-items:center;gap:12px;margin-top:12px;color:var(--muted);font-size:11px}
+.pg-upload-pdf .upload-progress[hidden]{display:none}
+.pg-upload-pdf .upload-progress progress{width:100%;height:9px;accent-color:var(--blue)}
+.pg-upload-pdf .upload-progress span{white-space:nowrap}
 .pg-upload-pdf .dropzone.dragging{border-color:var(--blue);background:#eaf5ff}
-.pg-upload-pdf .dropzone input[type=file]{display:block;width:100%;margin-top:12px;font-size:11px}
+.pg-upload-pdf .dropzone input[type=file]{display:block;width:max-content;max-width:100%;margin:12px auto 0;font-size:11px}
+.pg-upload-pdf .dropzone strong i{display:block;margin-bottom:6px;font-size:26px}
 .pg-upload-pdf .file-meta{display:grid;grid-template-columns:1fr auto;gap:7px 12px;align-items:center}
 .pg-upload-pdf .file-meta strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pg-upload-pdf .upload-controls{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
@@ -176,12 +190,17 @@
 .pg-upload-pdf .error.visible{display:block}
 .pg-upload-pdf .helper{color:var(--muted);font-size:10px;line-height:1.5}
 .pg-upload-pdf .backend-note{border-left:3px solid var(--blue)}
-.pg-upload-pdf .reader{min-height:310px;display:grid;place-items:center;padding:18px;border-radius:10px;color:#527493;background:#eef8fc;text-align:center}
+.pg-upload-pdf .reader{position:relative;min-height:310px;max-height:520px;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:18px;border-radius:10px;color:#527493;background:#eef8fc;text-align:center}
 .pg-upload-pdf .reader-page{width:min(230px,80%);min-height:230px;padding:23px 16px;border:1px solid #d6e8f1;border-radius:4px;background:#fff;box-shadow:0 5px 14px #01216918}
+.pg-upload-pdf #previewCanvas{flex:none;margin:auto;box-shadow:0 5px 14px #01216925}
+.pg-upload-pdf #previewImage{max-width:100%;height:auto;margin:auto;object-fit:contain;transform-origin:center center}
+.pg-upload-pdf #previewCanvas[hidden],.pg-upload-pdf #previewImage[hidden],.pg-upload-pdf .reader-page[hidden],.pg-upload-pdf .reader-error[hidden]{display:none}
+.pg-upload-pdf .reader-error{margin:auto;padding:20px;color:#b42318;font-size:12px}
 .pg-upload-pdf .reader-page strong{display:block;font-size:18px;line-height:1.25;color:var(--navy)}
 .pg-upload-pdf .reader-page span{display:block;margin-top:12px;color:var(--muted);font-size:11px}
-.pg-upload-pdf .reader-controls{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px}
+.pg-upload-pdf .reader-controls{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin-top:10px}
 .pg-upload-pdf .reader-controls .btn{padding:6px 9px;font-size:11px}
+.pg-upload-pdf .reader-controls span{min-width:42px;color:var(--muted);font-size:11px;text-align:center}
 .pg-upload-pdf .image-workflow{display:none}
 .pg-upload-pdf .image-workflow.visible{display:block}
 .pg-upload-pdf .image-list{display:grid;gap:8px;margin-top:12px}

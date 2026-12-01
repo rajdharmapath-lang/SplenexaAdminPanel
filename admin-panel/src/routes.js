@@ -8,11 +8,11 @@ const ROUTE_TABLE = [
   ['fmge-question-bank', 'Question Bank', lazy(() => import('./pages/QuestionBank'))],
   ['fmge-mcq-preview', 'MCQ Preview', lazy(() => import('./pages/MCQPreview'))],
   ['fmge-videos', 'Videos', lazy(() => import('./pages/Videos'))],
-  ['fmge-pdf-management', 'PDF Management', lazy(() => import('./pages/PdfManagement'))],
+  ['fmge-pdf-management', 'File Management', lazy(() => import('./pages/PdfManagement'))],
   ['fmge-coupons', 'Coupons & Offers', lazy(() => import('./pages/Coupons'))],
   ['fmge-create-coupon', 'Create Coupon', lazy(() => import('./pages/CreateCoupon'))],
   ['fmge-upload-video', 'Upload Video', lazy(() => import('./pages/UploadVideo'))],
-  ['fmge-upload-pdf', 'Upload PDF', lazy(() => import('./pages/UploadPdf'))],
+  ['fmge-upload-pdf', 'Upload File', lazy(() => import('./pages/UploadPdf'))],
   ['fmge-add-question', 'Add Question', lazy(() => import('./pages/AddQuestion'))],
   ['fmge-student-performance', 'Student Performance', lazy(() => import('./pages/StudentPerformance'))],
   ['fmge-notifications', 'Notifications', lazy(() => import('./pages/Notifications'))],
@@ -31,7 +31,7 @@ export const NAV_ITEMS = [
   ['fmge-question-bank', 'Question Bank', 'database-fill'],
   ['fmge-mcq-preview', 'MCQ Preview', 'journal-bookmark-fill'],
   ['fmge-videos', 'Videos', 'play-circle-fill'],
-  ['fmge-pdf-management', 'PDF Management', 'file-earmark-text-fill'],
+  ['fmge-pdf-management', 'File Management', 'file-earmark-text-fill'],
   ['fmge-coupons', 'Coupons & Offers', 'tags-fill'],
   ['fmge-notifications', 'Notifications', 'bell-fill'],
 ];
@@ -40,7 +40,7 @@ export const NAV_ITEMS = [
 const ALIASES = {
   'Coupons and Offers': 'fmge-coupons',
   'Back to Notifications': 'fmge-notifications',
-  'Back to PDF Management': 'fmge-pdf-management',
+  'Back to File Management': 'fmge-pdf-management',
   'FMGE Admin Panel': 'fmge-dashboard',
 };
 const LABEL_TO_ROUTE = { ...Object.fromEntries(ROUTE_TABLE.map(([id, label]) => [label, id])), ...ALIASES };

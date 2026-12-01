@@ -2,7 +2,7 @@
 // Runs once after the JSX markup mounts; `document`, `window`, `parent` and timers are
 // scoped shims provided by useLegacyScript (see src/legacy/useLegacyScript.js).
 export default function init(document, window, parent, setTimeout, setInterval) {
-document.getElementById('create-pdf-button').addEventListener('click',function(){parent.postMessage({type:'fmge-page',label:'Upload PDF'},'*');});
+document.getElementById('create-pdf-button').addEventListener('click',function(){parent.postMessage({type:'fmge-page',label:'Upload File'},'*');});
 const NS='http://www.w3.org/2000/svg';
 const svgEl=function(parent,type,attrs,text){const node=document.createElementNS(NS,type);for(const key in attrs)node.setAttribute(key,attrs[key]);if(text)node.textContent=text;parent.appendChild(node);return node};
 const trend=document.querySelector('.row2 .trend-svg');

@@ -71,6 +71,19 @@
    own API session JWT rather than a Supabase Auth JWT. The function verifies
    that session signature and expiry itself before using the server-only
    Supabase secret key.
+9. Apply
+   `backend/supabase/migrations/20261201000000_create_study_file_library.sql`
+   to create the `study_files` metadata and synced-highlight tables, configure
+   the private `PDF` and `Image Bank` buckets for files up to 1 GiB, and enable
+   the admin and authenticated app APIs. Also apply
+   `backend/supabase/migrations/20261201220000_allow_pdf_in_image_bank.sql`
+   to allow PDFs alongside JPG, PNG, and WebP files in the Image Bank bucket.
+   File Management accepts PDFs in either area; published materials appear in
+   the corresponding mobile libraries. The app requires active `pdf-library`
+   or `image-based-test`
+   entitlements to open a file. PDF text highlights are saved to the signed-in
+   user's account and sync across devices. The migration must be applied to
+   the same Supabase project used by the backend before enabling uploads.
 
 For production, deploy the backend and Edge Function on runtimes with
 automatically synchronized system clocks (NTP). The app session JWT uses the

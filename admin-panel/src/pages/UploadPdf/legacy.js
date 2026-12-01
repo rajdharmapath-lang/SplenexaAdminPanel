@@ -1,29 +1,464 @@
-// Behaviour carried over unchanged from the original HTML page.
-// Runs once after the JSX markup mounts; `document`, `window`, `parent` and timers are
-// scoped shims provided by useLegacyScript (see src/legacy/useLegacyScript.js).
-import { populateCoursePlanSelect } from '../../coursePlans';
+import {
+  loadAdminStudyFileForEditor,
+  saveAdminStudyFile,
+  uploadAdminStudyFile,
+} from '../../services/studyFileApi';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
-export default function init(document, window, parent, setTimeout, setInterval) {
-const topics = { Anatomy: ["Upper limb", "Lower limb", "Thorax"], Physiology: ["Cardiovascular system", "Respiratory system", "Nervous system"], Biochemistry: ["Enzymes", "Metabolism", "Molecular biology"], Microbiology: ["Bacteriology", "Virology", "Parasitology"], Pathology: ["General pathology", "Neoplasia", "Hematology"], Pharmacology: ["Antimicrobials", "CNS drugs", "Cardiovascular drugs"], Medicine: ["Cardiology", "Pulmonology", "Gastroenterology"], Surgery: ["Trauma", "GI surgery", "Vascular surgery"], ENT: ["Clinical cases", "Otology", "Rhinology"], Radiology: ["Chest imaging", "Neuroimaging", "Abdominal imaging"] };
-    document.querySelectorAll("[data-fmge-back]").forEach(button => button.addEventListener("click", event => { event.preventDefault(); parent.postMessage({ type: "fmge-page", label: button.dataset.fmgeBack }, "*"); }));
-    const subject = document.getElementById("subject"); const topic = document.getElementById("topic"); const form = document.getElementById("pdfForm"); const formError = document.getElementById("formError"); const dropzone = document.getElementById("pdfDropzone"); const pdfFile = document.getElementById("pdfFile"); let selectedPdf = null; let pdfValid = false; let uploadCancelled = false; let uploadPaused = false; let page = 1; let zoom = 100;
-    populateCoursePlanSelect(document.getElementById("courseAccess"), window);
-    const imageMode = new URLSearchParams(window.location.search).get("type") === "image_pdf";
-    if (imageMode) { document.querySelector("h1").textContent = "Upload Image PDF"; document.querySelector(".heading p").textContent = "Upload multiple images, arrange pages, convert and publish an Image PDF."; document.querySelector(".heading a").textContent = "â† Back to PDF Management"; document.getElementById("imageWorkflow").classList.add("visible"); document.querySelector(".card h2").textContent = "Image PDF Details"; }
-    subject.addEventListener("change", () => { const options = topics[subject.value] || []; topic.innerHTML = options.length ? `<option value="">Select topic</option>${options.map(item => `<option>${item}</option>`).join("")}` : "<option value=\"\">No topics available</option>"; topic.disabled = !options.length; });
-    document.querySelectorAll("[data-command]").forEach(button => button.addEventListener("click", () => { const command = button.dataset.command; if (command === "createLink") { const url = window.prompt("Enter link URL"); if (url) document.execCommand(command, false, url); } else document.execCommand(command, false); }));
-    function showFile(file) { selectedPdf = file; if (!file) return; pdfValid = file.name.toLowerCase().endsWith(".pdf") && file.size <= 100 * 1024 * 1024; document.getElementById("fileMeta").textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB · ${pdfValid ? "PDF format validated" : "Invalid PDF format or file exceeds 100 MB"}`; document.getElementById("pauseUpload").disabled = false; document.getElementById("retryUpload").disabled = false; document.getElementById("cancelUpload").disabled = false; uploadCancelled = false; uploadPaused = false; }
-    pdfFile.addEventListener("change", event => showFile(event.target.files[0])); ["dragenter", "dragover"].forEach(type => dropzone.addEventListener(type, event => { event.preventDefault(); dropzone.classList.add("dragging"); })); ["dragleave", "drop"].forEach(type => dropzone.addEventListener(type, event => { event.preventDefault(); dropzone.classList.remove("dragging"); })); dropzone.addEventListener("drop", event => showFile(event.dataTransfer.files[0]));
-    document.getElementById("cancelUpload").addEventListener("click", () => { uploadCancelled = true; document.getElementById("fileMeta").textContent = "Upload cancelled. Select the file again to retry."; });
-    document.getElementById("retryUpload").addEventListener("click", () => { if (selectedPdf) showFile(selectedPdf); }); document.getElementById("pauseUpload").addEventListener("click", event => { uploadPaused = !uploadPaused; event.target.textContent = uploadPaused ? "Resume" : "Pause"; });
-    document.getElementById("publishingStatus").addEventListener("change", event => { document.getElementById("scheduleField").hidden = event.target.value !== "Schedule Publish"; });
-    document.getElementById("previousPage").addEventListener("click", () => { page = Math.max(1, page - 1); document.getElementById("pageLabel").textContent = `${page} / 3 · ${zoom}%`; }); document.getElementById("nextPage").addEventListener("click", () => { page = Math.min(3, page + 1); document.getElementById("pageLabel").textContent = `${page} / 3 · ${zoom}%`; }); document.getElementById("zoomOut").addEventListener("click", () => { zoom = Math.max(50, zoom - 10); document.getElementById("pageLabel").textContent = `${page} / 3 · ${zoom}%`; }); document.getElementById("zoomIn").addEventListener("click", () => { zoom = Math.min(150, zoom + 10); document.getElementById("pageLabel").textContent = `${page} / 3 · ${zoom}%`; }); document.getElementById("fullscreen").addEventListener("click", () => document.querySelector(".reader").requestFullscreen?.());
-    const imageFiles = document.getElementById("imageFiles"); const imageList = document.getElementById("imageList"); let images = [];
-    imageFiles.addEventListener("change", event => { images = [...event.target.files].filter(file => ["image/jpeg", "image/png", "image/webp"].includes(file.type)).map((file, index) => ({ file, index })); renderImages(); if (images.length) { document.getElementById("conversion").classList.add("visible"); let progress = 0; const timer = window.setInterval(() => { progress = Math.min(100, progress + 20); document.getElementById("conversionPercent").textContent = `${progress}%`; document.getElementById("conversionBar").style.width = `${progress}%`; if (progress === 100) window.clearInterval(timer); }, 100); } });
-    function renderImages() { imageList.innerHTML = images.map((item, index) => `<div class="image-item"><span class="image-order">${index + 1}</span><div><strong>${item.file.name}</strong><small>${(item.file.size / 1024 / 1024).toFixed(2)} MB · Page ${index + 1}</small></div><div class="image-actions"><button type="button" data-up="${index}">↑</button><button type="button" data-down="${index}">↓</button><button type="button" data-remove="${index}">×</button></div></div>`).join(""); }
-    imageList.addEventListener("click", event => { const button = event.target.closest("button"); if (!button) return; const index = Number(button.dataset.up ?? button.dataset.down ?? button.dataset.remove); if (button.dataset.remove !== undefined) images.splice(index, 1); if (button.dataset.up !== undefined && index > 0) [images[index - 1], images[index]] = [images[index], images[index - 1]]; if (button.dataset.down !== undefined && index < images.length - 1) [images[index + 1], images[index]] = [images[index], images[index + 1]]; renderImages(); });
-    function validatePdf() { const missing = []; ["materialTitle", "subject", "topic", "accessType", "publishingStatus"].forEach(id => { if (!document.getElementById(id).value.trim()) missing.push(id); }); if (!document.getElementById("description").innerText.trim()) missing.push("description"); if (!document.getElementById("courseAccess").selectedOptions.length) missing.push("course access"); if (imageMode ? images.length === 0 : !selectedPdf || !pdfValid) missing.push(imageMode ? "page images" : "a valid PDF file under 100 MB"); if (document.getElementById("publishingStatus").value === "Schedule Publish" && !document.getElementById("scheduleDate").value) missing.push("schedule date"); if (missing.length) { formError.textContent = `Complete the following required fields: ${missing.join(", ")}.`; formError.classList.add("visible"); return false; } formError.classList.remove("visible"); return true; }
-    function saveMessage(title, message) { document.getElementById("savedTitle").textContent = title; document.getElementById("savedMessage").textContent = message; document.getElementById("savedModal").hidden = false; }
-    document.getElementById("draftButton").addEventListener("click", () => { if (validatePdf()) saveMessage("Draft saved", "The PDF metadata and upload reference are preserved in this prototype. Connect the form to the document API for persistence."); });
-    form.addEventListener("submit", event => { event.preventDefault(); if (!validatePdf()) return; document.getElementById("publishButton").disabled = true; document.getElementById("publishButton").textContent = imageMode ? "Converting..." : "Publishing..."; window.setTimeout(() => { document.getElementById("publishButton").disabled = false; document.getElementById("publishButton").textContent = "Publish PDF"; document.getElementById("summaryTitle").textContent = document.getElementById("materialTitle").value; document.getElementById("summaryCourses").textContent = [...document.getElementById("courseAccess").selectedOptions].map(option => option.textContent).join(", "); document.getElementById("publishedSummary").classList.add("visible"); saveMessage("PDF ready to publish", "Production publishing must validate the PDF signature, processing status, access permissions and secure preview URL."); }, 500); });
+export default function init(document, window, parent) {
+  const form = document.getElementById('pdfForm');
+  if (!form) return;
+
+  const formError = document.getElementById('formError');
+  const dropzone = document.getElementById('pdfDropzone');
+  const fileInput = document.getElementById('studyFileInput');
+  const areaType = document.getElementById('areaType');
+  const previewArea = document.getElementById('previewArea');
+  const previewPlaceholder = document.getElementById('previewPlaceholder');
+  const previewCanvas = document.getElementById('previewCanvas');
+  const previewImage = document.getElementById('previewImage');
+  const previewError = document.getElementById('previewError');
+  const previousPageButton = document.getElementById('prevPage');
+  const nextPageButton = document.getElementById('nextPage');
+  const zoomOutButton = document.getElementById('zoomOut');
+  const zoomInButton = document.getElementById('zoomIn');
+  const pageIndicator = document.getElementById('pageIndicator');
+  const zoomLabel = document.getElementById('zoomLabel');
+  const fileMeta = document.getElementById('fileMeta');
+  const uploadProgress = document.getElementById('uploadProgress');
+  const uploadProgressBar = document.getElementById('uploadProgressBar');
+  const uploadProgressLabel = document.getElementById('uploadProgressLabel');
+  const submitButton = document.getElementById('publishButton');
+  const draftButton = document.getElementById('draftButton');
+  const maxFileSize = 1024 * 1024 * 1024;
+  const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  const routeParams = new URLSearchParams(window.location.search);
+  const fileId = routeParams.get('fileId');
+  const isEdit = Boolean(fileId) && routeParams.get('mode') === 'edit';
+  const isViewMode = Boolean(fileId) && !isEdit;
+  let selectedFile = null;
+  let existingFile = null;
+  let existingPreviewUrl = null;
+  let isSaving = false;
+  let previewUrl = null;
+  let previewTask = null;
+  let previewDocument = null;
+  let previewRenderTask = null;
+  let previewGeneration = 0;
+  let currentPage = 1;
+  let zoom = 1;
+
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+  if (routeParams.get('type') === 'image_pdf') {
+    areaType.value = 'image_bank';
+    document.querySelector('.heading h1').textContent = 'Upload Image File';
+  }
+  if (isEdit) {
+    document.querySelector('.heading h1').textContent = 'Edit File';
+    submitButton.textContent = 'Save Changes';
+  }
+  if (isViewMode) {
+    document.querySelector('.heading h1').textContent = 'View File';
+    draftButton.closest('.actions').hidden = true;
+  }
+
+  document.querySelectorAll('[data-fmge-back]').forEach((button) => {
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      parent.postMessage({ type: 'fmge-page', label: button.dataset.fmgeBack }, '*');
+    });
+  });
+
+  const allowedTypes = () => areaType.value === 'pdf'
+    ? ['application/pdf']
+    : ['application/pdf', ...imageTypes];
+
+  const allowedExtensions = () => areaType.value === 'pdf'
+    ? '.pdf,application/pdf'
+    : '.pdf,application/pdf,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+
+  function updatePreviewControls() {
+    const imagePreviewReady = !previewImage.hidden && Boolean(previewImage.src);
+    const pageCount = previewDocument?.numPages || (imagePreviewReady ? 1 : 0);
+    pageIndicator.textContent = `${pageCount ? currentPage : 0} / ${pageCount}`;
+    zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+    previousPageButton.disabled = !previewDocument || currentPage <= 1;
+    nextPageButton.disabled = !previewDocument || currentPage >= pageCount;
+    zoomOutButton.disabled = (!previewDocument && !imagePreviewReady) || zoom <= 0.5;
+    zoomInButton.disabled = (!previewDocument && !imagePreviewReady) || zoom >= 2.5;
+  }
+
+  function clearPreview() {
+    previewGeneration += 1;
+    previewRenderTask?.cancel();
+    previewRenderTask = null;
+    previewTask?.destroy();
+    previewTask = null;
+    previewDocument?.destroy();
+    previewDocument = null;
+    if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    previewCanvas.hidden = true;
+    previewCanvas.width = 0;
+    previewCanvas.height = 0;
+    previewImage.hidden = true;
+    previewImage.removeAttribute('src');
+    previewImage.style.transform = '';
+    previewError.hidden = true;
+    previewError.textContent = '';
+    previewPlaceholder.hidden = false;
+    previewPlaceholder.querySelector('span').textContent = 'Select a PDF or image to preview it here.';
+    currentPage = 1;
+    zoom = 1;
+    updatePreviewControls();
+  }
+
+  function showPreviewError(error) {
+    previewCanvas.hidden = true;
+    previewImage.hidden = true;
+    previewPlaceholder.hidden = true;
+    previewError.textContent = `Unable to preview this file: ${error.message}`;
+    previewError.hidden = false;
+    updatePreviewControls();
+  }
+
+  async function renderPdfPage(pageNumber, generation = previewGeneration) {
+    if (!previewDocument || generation !== previewGeneration) return;
+    previewRenderTask?.cancel();
+    const targetPage = Math.max(1, Math.min(previewDocument.numPages, pageNumber));
+    currentPage = targetPage;
+    updatePreviewControls();
+    const page = await previewDocument.getPage(targetPage);
+    if (generation !== previewGeneration) return;
+
+    const unscaledViewport = page.getViewport({ scale: 1 });
+    const fitScale = Math.min(1, Math.max(0.1, (previewArea.clientWidth - 48) / unscaledViewport.width));
+    const viewport = page.getViewport({ scale: fitScale * zoom });
+    const outputScale = window.devicePixelRatio || 1;
+    const context = previewCanvas.getContext('2d');
+    previewCanvas.width = Math.ceil(viewport.width * outputScale);
+    previewCanvas.height = Math.ceil(viewport.height * outputScale);
+    previewCanvas.style.width = `${viewport.width}px`;
+    previewCanvas.style.height = `${viewport.height}px`;
+    previewCanvas.hidden = false;
+    previewImage.hidden = true;
+    previewPlaceholder.hidden = true;
+    pageIndicator.textContent = `Loading ${targetPage} / ${previewDocument.numPages}`;
+
+    const renderTask = page.render({
+      canvasContext: context,
+      viewport,
+      transform: outputScale === 1 ? null : [outputScale, 0, 0, outputScale, 0, 0],
+    });
+    previewRenderTask = renderTask;
+    try {
+      await renderTask.promise;
+    } catch (error) {
+      if (error.name === 'RenderingCancelledException') return;
+      throw error;
+    }
+    if (generation !== previewGeneration) return;
+    currentPage = targetPage;
+    previewRenderTask = null;
+    updatePreviewControls();
+  }
+
+  async function loadPreview(fileOrUrl) {
+    clearPreview();
+    const generation = previewGeneration;
+    const remoteUrl = typeof fileOrUrl === 'string';
+    selectedFile = remoteUrl ? null : fileOrUrl;
+    previewPlaceholder.querySelector('span').textContent = 'Loading preview…';
+    try {
+      previewUrl = remoteUrl ? fileOrUrl : URL.createObjectURL(fileOrUrl);
+      const isPdf = remoteUrl
+        ? existingFile?.mimeType === 'application/pdf'
+        : fileOrUrl.type === 'application/pdf';
+      if (isPdf) {
+        previewTask = pdfjsLib.getDocument({ url: previewUrl });
+        previewDocument = await previewTask.promise;
+        if (generation !== previewGeneration) return;
+        await renderPdfPage(1, generation);
+      } else {
+        previewImage.onload = updatePreviewControls;
+        previewImage.onerror = () => showPreviewError(new Error('The image could not be decoded.'));
+        previewImage.src = previewUrl;
+        previewImage.hidden = false;
+        previewPlaceholder.hidden = true;
+        updatePreviewControls();
+      }
+    } catch (error) {
+      if (generation === previewGeneration) showPreviewError(error);
+    }
+  }
+
+  function adjustZoom(amount) {
+    zoom = Math.max(0.5, Math.min(2.5, Math.round((zoom + amount) * 100) / 100));
+    updatePreviewControls();
+    if (previewDocument) {
+      renderPdfPage(currentPage).catch(showPreviewError);
+    } else if (selectedFile) {
+      previewImage.style.transform = `scale(${zoom})`;
+    }
+  }
+
+  function updateFileType() {
+    fileInput.accept = allowedExtensions();
+    document.getElementById('fileTypeLabel').textContent = areaType.value === 'pdf'
+      ? 'Select a PDF file'
+      : 'Select a PDF, JPG, PNG or WebP file';
+    if (selectedFile && !allowedTypes().includes(selectedFile.type)) {
+      selectedFile = null;
+      fileInput.value = '';
+      fileMeta.textContent = 'Select a file supported by the selected Area Type.';
+      clearPreview();
+    } else if (existingFile && !selectedFile) {
+      if (areaType.value === existingFile.areaType && existingPreviewUrl) {
+        loadPreview(existingPreviewUrl).catch(showPreviewError);
+      } else {
+        clearPreview();
+        fileMeta.textContent = 'Select a replacement file to use the changed Area Type.';
+      }
+    }
+  }
+
+  function validateSelectedFile(file) {
+    if (!file) return 'Choose a file to upload.';
+    if (file.size < 1 || file.size > maxFileSize) return 'Files must be larger than 0 bytes and no larger than 1 GB.';
+    if (!allowedTypes().includes(file.type)) {
+      return areaType.value === 'pdf'
+        ? 'Select a PDF file for the PDF Area Type.'
+        : 'Select a PDF, JPG, PNG or WebP file for the Image Bank Area Type.';
+    }
+    return '';
+  }
+
+  function setSelectedFile(file) {
+    selectedFile = file;
+    const error = validateSelectedFile(file);
+    if (error) {
+      selectedFile = null;
+      fileInput.value = '';
+      fileMeta.textContent = error;
+      clearPreview();
+      return;
+    }
+    fileMeta.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+    loadPreview(file);
+  }
+
+  areaType.addEventListener('change', updateFileType);
+  fileInput.addEventListener('change', () => setSelectedFile(fileInput.files[0]));
+  previousPageButton.addEventListener('click', () => renderPdfPage(currentPage - 1).catch(showPreviewError));
+  nextPageButton.addEventListener('click', () => renderPdfPage(currentPage + 1).catch(showPreviewError));
+  zoomOutButton.addEventListener('click', () => adjustZoom(-0.25));
+  zoomInButton.addEventListener('click', () => adjustZoom(0.25));
+  dropzone.addEventListener('dragover', (event) => {
+    if (isViewMode) return;
+    event.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', (event) => {
+    if (isViewMode) return;
+    event.preventDefault();
+    dropzone.classList.remove('dragover');
+    const file = event.dataTransfer.files[0];
+    if (!file) return;
+    try {
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      fileInput.files = transfer.files;
+    } catch (error) {
+      formError.textContent = `Unable to select the dropped file: ${error.message}`;
+      return;
+    }
+    setSelectedFile(file);
+  });
+
+  document.querySelectorAll('[data-command]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const command = button.dataset.command;
+      if (command === 'createLink') {
+        const url = window.prompt('Enter link URL');
+        if (url) document.execCommand(command, false, url);
+      } else {
+        document.execCommand(command, false);
+      }
+    });
+  });
+
+  document.getElementById('publishingStatus').addEventListener('change', (event) => {
+    const scheduleField = document.getElementById('scheduleField');
+    scheduleField.hidden = event.target.value !== 'Scheduled';
+  });
+
+  function showError(message) {
+    formError.textContent = message;
+    formError.classList.add('visible');
+    formError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function validateForm(status) {
+    const title = document.getElementById('materialTitle').value.trim();
+    const subject = document.getElementById('subject').value.trim();
+    const editorText = document.getElementById('description').innerText.trim();
+    const scheduled = status === 'Scheduled';
+    const scheduleDate = document.getElementById('scheduleDate').value;
+    const fileError = validateSelectedFile(selectedFile);
+
+    if (!title || !subject) return 'Enter a material title and subject.';
+    if (!areaType.value) return 'Select an Area Type.';
+    if (fileError && (!isEdit || selectedFile)) return fileError;
+    if (editorText.length < 20) return 'Description must be at least 20 characters.';
+    if (scheduled && (!scheduleDate || new Date(scheduleDate) <= new Date())) {
+      return 'Choose a future publish date and time.';
+    }
+    return '';
+  }
+
+  async function saveFile(status) {
+    if (isSaving || isViewMode) return;
+    formError.textContent = '';
+    formError.classList.remove('visible');
+    const validationError = validateForm(status);
+    if (validationError) {
+      showError(validationError);
+      return;
+    }
+
+    const title = document.getElementById('materialTitle').value.trim();
+    const subject = document.getElementById('subject').value.trim();
+    const scheduled = document.getElementById('publishingStatus').value === 'Scheduled';
+    const scheduleDate = document.getElementById('scheduleDate').value;
+    const metadata = {
+      areaType: areaType.value,
+      subject,
+      materialTitle: title,
+      instructor: document.getElementById('instructor').value.trim(),
+      description: document.getElementById('description').innerText.trim(),
+      allowDownload: document.getElementById('allowDownload').checked,
+      showInCurriculum: document.getElementById('showCurriculum').checked,
+      featuredMaterial: document.getElementById('featuredMaterial').checked,
+      enableComments: document.getElementById('enableComments').checked,
+      publishingStatus: status,
+      scheduledAt: status === 'Scheduled' ? new Date(scheduleDate).toISOString() : null,
+    };
+
+    isSaving = true;
+    submitButton.disabled = true;
+    draftButton.disabled = true;
+    uploadProgress.hidden = isEdit && !selectedFile;
+    uploadProgressBar.value = 0;
+    uploadProgressLabel.textContent = isEdit && !selectedFile ? 'Saving changes…' : 'Preparing upload…';
+    try {
+      const onProgress = (uploaded, total) => {
+        const percentage = total ? Math.floor((uploaded / total) * 100) : 0;
+        uploadProgressBar.value = percentage;
+        uploadProgressLabel.textContent = `Uploading ${percentage}%`;
+      };
+      const result = isEdit
+        ? await saveAdminStudyFile(existingFile.id, selectedFile, metadata, existingFile, window, onProgress)
+        : await uploadAdminStudyFile(selectedFile, metadata, window, onProgress);
+      uploadProgressLabel.textContent = isEdit ? 'Changes saved' : 'Upload complete';
+      document.getElementById('savedTitle').textContent = isEdit
+        ? 'Changes Saved'
+        : status === 'Draft'
+          ? 'Draft Saved'
+          : 'File Uploaded';
+      document.getElementById('savedMessage').textContent =
+        `${result.file?.materialTitle || title} was ${isEdit ? 'updated' : 'uploaded'} successfully.`;
+      const savedModal = document.getElementById('savedModal');
+      savedModal.hidden = false;
+      savedModal.classList.add('visible');
+    } catch (error) {
+      showError(error.message);
+      uploadProgressLabel.textContent = 'Upload failed';
+    } finally {
+      isSaving = false;
+      submitButton.disabled = false;
+      draftButton.disabled = false;
+    }
+  }
+
+  draftButton.addEventListener('click', () => saveFile('Draft'));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveFile(document.getElementById('publishingStatus').value);
+  });
+
+  document.querySelectorAll('#savedModal [data-close]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const savedModal = document.getElementById('savedModal');
+      savedModal.classList.remove('visible');
+      savedModal.hidden = true;
+    });
+  });
+
+  function setReadOnlyMode(readOnly) {
+    [
+      '#materialTitle',
+      '#subject',
+      '#areaType',
+      '#instructor',
+      '#publishingStatus',
+      '#scheduleDate',
+      '#description',
+      '#allowDownload',
+      '#showCurriculum',
+      '#featuredMaterial',
+      '#enableComments',
+      '#studyFileInput',
+      '#draftButton',
+      '#publishButton',
+      '[data-command]',
+    ].forEach((selector) => {
+      document.querySelectorAll(selector).forEach((element) => {
+        if ('disabled' in element) element.disabled = readOnly;
+      });
+    });
+    document.getElementById('description').contentEditable = readOnly ? 'false' : 'true';
+    dropzone.classList.toggle('read-only', readOnly);
+  }
+
+  async function loadExistingFile() {
+    const result = await loadAdminStudyFileForEditor(fileId, window);
+    existingFile = result.file;
+    existingPreviewUrl = result.previewUrl;
+    document.getElementById('materialTitle').value = existingFile.materialTitle;
+    if (![...document.getElementById('subject').options].some((option) => option.value === existingFile.subject)) {
+      const option = document.createElement('option');
+      option.value = existingFile.subject;
+      option.textContent = existingFile.subject;
+      document.getElementById('subject').appendChild(option);
+    }
+    document.getElementById('subject').value = existingFile.subject;
+    areaType.value = existingFile.areaType;
+    document.getElementById('instructor').value = existingFile.instructor || '';
+    document.getElementById('publishingStatus').value = existingFile.publishingStatus;
+    document.getElementById('scheduleField').hidden = existingFile.publishingStatus !== 'Scheduled';
+    if (existingFile.scheduledAt) {
+      const scheduledDate = new Date(existingFile.scheduledAt);
+      scheduledDate.setMinutes(scheduledDate.getMinutes() - scheduledDate.getTimezoneOffset());
+      document.getElementById('scheduleDate').value = scheduledDate.toISOString().slice(0, 16);
+    }
+    document.getElementById('description').textContent = existingFile.description || '';
+    document.getElementById('allowDownload').checked = existingFile.allowDownload;
+    document.getElementById('showCurriculum').checked = existingFile.showInCurriculum;
+    document.getElementById('featuredMaterial').checked = existingFile.featuredMaterial;
+    document.getElementById('enableComments').checked = existingFile.enableComments;
+    updateFileType();
+    fileMeta.textContent = existingFile.uploadStatus === 'uploaded'
+      ? `${existingFile.originalFileName} · ${(existingFile.fileSize / (1024 * 1024)).toFixed(2)} MB`
+      : 'Upload pending — choose a file to complete this upload.';
+    if (isViewMode) setReadOnlyMode(true);
+  }
+
+  updateFileType();
+  if (fileId) {
+    if (isViewMode) setReadOnlyMode(true);
+    loadExistingFile().catch((error) => showError(error.message));
+  }
 }

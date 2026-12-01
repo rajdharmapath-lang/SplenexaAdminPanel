@@ -10,7 +10,7 @@ function UploadPdfPage() {
     <div className="pg pg-upload-pdf" ref={ref}>
       <main className="main">
         <header className="topbar">
-          <input className="search" placeholder="Search PDFs, subjects, topics, files..." aria-label="Search PDFs" />
+          <input className="search" placeholder="Search files, subjects, topics..." aria-label="Search files" />
           <div className="top-spacer"></div>
           <button className="top-btn" aria-label="Notifications">
             ♧
@@ -21,10 +21,10 @@ function UploadPdfPage() {
           <div className="heading">
             <div>
               <h1>
-                Create PDF
+                Create File
               </h1>
               <p>
-                Create and configure PDF study material. Add details, set access and publish to students.
+                Create and configure Splenexa study material. Add details and publish to students.
               </p>
             </div>
             <div className="actions">
@@ -42,8 +42,9 @@ function UploadPdfPage() {
                   Custom Range
                 </option>
               </select>
-              <a className="btn" href="#" data-fmge-back="PDF Management">
-                â† Back to PDF Management
+              <a className="btn" href="/fmge-pdf-management" data-fmge-back="File Management">
+                <i className="bi bi-arrow-left" aria-hidden="true"></i>
+                Back to File Management
               </a>
             </div>
           </div>
@@ -54,7 +55,7 @@ function UploadPdfPage() {
                 <div className="card">
                   <div className="section-title">
                     <h2>
-                      PDF Details
+                      File Details
                     </h2>
                     <span>
                       Required fields *
@@ -64,7 +65,7 @@ function UploadPdfPage() {
                     <label className="label" htmlFor="materialTitle">
                       Material Title *
                     </label>
-                    <input className="control" id="materialTitle" required style={{ width: "100%" }} defaultValue="FMGE Rapid Revision Notes" placeholder="FMGE Rapid Revision Notes" />
+                    <input className="control" id="materialTitle" required style={{ width: "100%" }} placeholder="Enter the File Name.." />
                   </div>
                   <div className="form-grid">
                     <div className="field">
@@ -135,54 +136,51 @@ function UploadPdfPage() {
                       </select>
                     </div>
                     <div className="field">
-                      <label className="label" htmlFor="topic">
-                        Topic *
+                      <label className="label" htmlFor="areaType">
+                        Area Type *
                       </label>
-                      <select className="control" id="topic" required disabled style={{ width: "100%" }}>
-                        <option value="">
-                          Select subject first
-                        </option>
+                      <select className="control" id="areaType" required style={{ width: "100%" }}>
+                        <option value="">Select area type</option>
+                        <option value="image_bank">Image Bank</option>
+                        <option value="pdf">PDF</option>
                       </select>
-                      <div className="helper">
-                        Topics come from the selected academic subject.
-                      </div>
                     </div>
                   </div>
-                  <div className="form-grid">
+                  <div className="form-grid details-publishing-grid">
                     <div className="field">
                       <label className="label" htmlFor="instructor">
                         Instructor
                       </label>
-                      <select className="control" id="instructor" style={{ width: "100%" }}>
-                        <option>
-                          Select instructor
-                        </option>
-                        <option>
-                          Dr. Mehta
-                        </option>
-                        <option>
-                          Dr. Sharma
-                        </option>
-                        <option>
-                          Dr. Rao
-                        </option>
-                      </select>
+                      <input className="control" id="instructor" type="text" placeholder="Enter instructor name" style={{ width: "100%" }} />
                     </div>
-                    <div className="field">
-                      <label className="label" htmlFor="language">
-                        Language
-                      </label>
-                      <select className="control" id="language" style={{ width: "100%" }}>
-                        <option>
-                          English
-                        </option>
-                        <option>
-                          Hindi
-                        </option>
-                        <option>
-                          English + Hindi
-                        </option>
-                      </select>
+                    <div className="publishing-options-inline">
+                      <div className="section-title">
+                        <h2>Publishing Options</h2>
+                      </div>
+                      <div className="field">
+                        <label className="label" htmlFor="publishingStatus">
+                          Publishing Status *
+                        </label>
+                        <select className="control" id="publishingStatus" required style={{ width: "100%" }}>
+                            <option value="Draft">Draft</option>
+                            <option value="Published">Publish Now</option>
+                            <option value="Scheduled">Schedule Publish</option>
+                        </select>
+                      </div>
+                      <div className="field" id="scheduleField" hidden>
+                        <label className="label" htmlFor="scheduleDate">
+                          Schedule Date and Time
+                        </label>
+                        <input className="control" id="scheduleDate" type="datetime-local" style={{ width: "100%" }} />
+                      </div>
+                      <div className="actions">
+                        <button type="button" className="btn" id="draftButton">
+                          Save as Draft
+                        </button>
+                        <button type="submit" className="btn primary" id="publishButton">
+                          Publish File
+                        </button>
+                      </div>
                     </div>
                   </div>
                   <div className="field">
@@ -212,77 +210,34 @@ function UploadPdfPage() {
                         Link
                       </button>
                     </div>
-                    <div id="description" className="editor" contentEditable="true" role="textbox" aria-label="PDF description"></div>
+                    <div id="description" className="editor" contentEditable="true" role="textbox" aria-label="File description"></div>
                   </div>
                 </div>
                 <div className="card">
                   <div className="section-title">
                     <h2>
-                      PDF File Upload
+                      File Upload
                     </h2>
-                    <span>
-                      PDF only · proposed maximum 100 MB
-                    </span>
+                    <span>Resumable upload · up to 1 GB</span>
                   </div>
                   <div className="dropzone" id="pdfDropzone">
                     <div>
                       <strong>
-                        â˜ Drag and drop your PDF file here
+                        <i className="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                        Drag and drop your file here
                       </strong>
                       <span>
-                        Or click Browse Files to select a PDF
+                        <span id="fileTypeLabel">Select a PDF file</span> · maximum size 1 GB
                       </span>
-                      <input id="pdfFile" type="file" accept=".pdf,application/pdf" />
+                      <input id="studyFileInput" type="file" accept=".pdf,application/pdf" />
                     </div>
                   </div>
                   <p id="fileMeta" className="notice">
-                    FMGE_Rapid_Revision_Notes.pdf · 12.4 MB · Example uploaded file
+                    No file selected
                   </p>
-                  <div className="upload-controls">
-                    <button type="button" className="btn" id="pauseUpload" disabled>
-                      Pause
-                    </button>
-                    <button type="button" className="btn" id="retryUpload" disabled>
-                      Retry
-                    </button>
-                    <button type="button" className="btn danger" id="cancelUpload" disabled>
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-                <div className="card image-workflow" id="imageWorkflow">
-                  <div className="section-title">
-                    <h2>
-                      Image PDF Page Builder
-                    </h2>
-                    <span>
-                      JPG, PNG or WebP
-                    </span>
-                  </div>
-                  <div className="dropzone" id="imageDropzone">
-                    <div>
-                      <strong>
-                        â˜ Add multiple page images
-                      </strong>
-                      <span>
-                        Reorder, rotate or remove pages before conversion
-                      </span>
-                      <input id="imageFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple />
-                    </div>
-                  </div>
-                  <div id="imageList" className="image-list"></div>
-                  <div className="conversion" id="conversion">
-                    <div className="progress-label">
-                      <span>
-                        Image-to-PDF conversion
-                      </span>
-                      <b id="conversionPercent">
-                        0%
-                      </b>
-                    </div>
-                    <div className="progress">
-                      <i id="conversionBar" style={{ width: "0%" }}></i>
-                    </div>
+                  <div className="upload-progress" id="uploadProgress" hidden>
+                    <progress id="uploadProgressBar" value="0" max="100"></progress>
+                    <span id="uploadProgressLabel">Preparing upload…</span>
                   </div>
                 </div>
               </div>
@@ -290,89 +245,47 @@ function UploadPdfPage() {
                 <div className="card">
                   <div className="section-title">
                     <h2>
-                      PDF Preview
+                      File Preview
                     </h2>
-                    <span id="pageLabel">
-                      1 / 3 · 100%
-                    </span>
+                    <span>In-app reader after upload</span>
                   </div>
-                  <div className="reader">
-                    <div className="reader-page">
+                  <div className="reader" id="previewArea">
+                    <div className="reader-page" id="previewPlaceholder">
                       <strong>
-                        FMGE STUDY MATERIAL
+                        File Preview
                       </strong>
                       <span>
-                        Rapid Revision Notes
-                      </span>
-                      <span>
-                        Medicine · Surgery · Pathology
+                        Select a PDF or image to preview it here.
                       </span>
                     </div>
+                    <canvas id="previewCanvas" hidden aria-label="PDF page preview"></canvas>
+                    <img id="previewImage" hidden alt="Selected image preview" />
+                    <div id="previewError" className="reader-error" role="alert" hidden></div>
                   </div>
                   <div className="reader-controls">
-                    <button type="button" className="btn" id="previousPage">
-                      â† Previous
+                    <button type="button" className="btn" id="prevPage" disabled>
+                      <i className="bi bi-arrow-left" aria-hidden="true"></i> Previous
                     </button>
-                    <button type="button" className="btn" id="zoomOut">
+                    <span id="pageIndicator">0 / 0</span>
+                    <button type="button" className="btn" id="zoomOut" disabled aria-label="Zoom out">
                       −
                     </button>
-                    <button type="button" className="btn" id="zoomIn">
+                    <span id="zoomLabel">100%</span>
+                    <button type="button" className="btn" id="zoomIn" disabled aria-label="Zoom in">
                       +
                     </button>
-                    <button type="button" className="btn" id="nextPage">
-                      Next →
-                    </button>
-                    <button type="button" className="btn" id="fullscreen">
-                      Full screen
+                    <button type="button" className="btn" id="nextPage" disabled>
+                      Next <i className="bi bi-arrow-right" aria-hidden="true"></i>
                     </button>
                   </div>
                   <p className="helper">
-                    Illustrative preview. Production viewing must use a secure document viewer and respect permissions.
+                    Uploaded files are available to students in the mobile app.
                   </p>
                 </div>
                 <div className="card">
                   <div className="section-title">
                     <h2>
-                      Access &amp; Availability
-                    </h2>
-                    <span>
-                      Backend enforced
-                    </span>
-                  </div>
-                  <div className="field">
-                    <label className="label" htmlFor="courseAccess">
-                      Course Plans *
-                    </label>
-                    <select className="control" id="courseAccess" multiple required style={{ width: "100%", height: "100px" }}>
-                    </select>
-                    <div className="helper">
-                      Choose one or more plans. Hold Ctrl/Cmd to select multiple.
-                    </div>
-                  </div>
-                  <div className="field">
-                    <label className="label" htmlFor="accessType">
-                      Access Type *
-                    </label>
-                    <select className="control" id="accessType" required style={{ width: "100%" }}>
-                      <option value="">
-                        Select access type
-                      </option>
-                      <option>
-                        Subscription Only
-                      </option>
-                      <option>
-                        Free Preview
-                      </option>
-                      <option>
-                        Paid PDF (Individual Purchase)
-                      </option>
-                    </select>
-                  </div>
-                </div>
-                <div className="card">
-                  <div className="section-title">
-                    <h2>
-                      PDF Settings
+                      File Settings
                     </h2>
                   </div>
                   <label className="check-row">
@@ -395,46 +308,6 @@ function UploadPdfPage() {
                     {" "}
                     Enable Comments
                   </label>
-                  <p className="notice backend-note">
-                    Download restrictions must be enforced server-side. A frontend toggle cannot protect content by itself.
-                  </p>
-                </div>
-                <div className="card">
-                  <div className="section-title">
-                    <h2>
-                      Publishing Options
-                    </h2>
-                  </div>
-                  <div className="field">
-                    <label className="label" htmlFor="publishingStatus">
-                      Publishing Status *
-                    </label>
-                    <select className="control" id="publishingStatus" required style={{ width: "100%" }}>
-                      <option>
-                        Draft
-                      </option>
-                      <option>
-                        Publish Now
-                      </option>
-                      <option>
-                        Schedule Publish
-                      </option>
-                    </select>
-                  </div>
-                  <div className="field" id="scheduleField" hidden>
-                    <label className="label" htmlFor="scheduleDate">
-                      Schedule Date and Time
-                    </label>
-                    <input className="control" id="scheduleDate" type="datetime-local" style={{ width: "100%" }} />
-                  </div>
-                  <div className="actions">
-                    <button type="button" className="btn" id="draftButton">
-                      Save as Draft
-                    </button>
-                    <button type="submit" className="btn primary" id="publishButton">
-                      Publish PDF
-                    </button>
-                  </div>
                 </div>
                 <div className="card published-summary" id="publishedSummary">
                   <div className="section-title">
@@ -459,18 +332,12 @@ function UploadPdfPage() {
                       Published
                     </b>
                   </div>
-                  <div className="status-line">
-                    <span>
-                      Assigned products
-                    </span>
-                    <b id="summaryCourses"></b>
-                  </div>
                   <div className="actions" style={{ marginTop: "12px" }}>
                     <button type="button" className="btn">
-                      View PDF
+                      View File
                     </button>
-                    <a className="btn" href="#" data-fmge-back="PDF Management">
-                      Return to PDF Management
+                    <a className="btn" href="/fmge-pdf-management" data-fmge-back="File Management">
+                      Return to File Management
                     </a>
                   </div>
                 </div>
@@ -483,7 +350,7 @@ function UploadPdfPage() {
         <div className="modal-box">
           <div className="modal-head">
             <h2 id="savedTitle">
-              PDF saved
+              File saved
             </h2>
             <button className="close" data-close="">
               ×

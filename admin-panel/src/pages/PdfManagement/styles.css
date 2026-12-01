@@ -35,7 +35,7 @@
 .pg-pdf-management .sb{height:7px;margin-top:6px;overflow:hidden;border-radius:4px;background:#d8e6f6}
 .pg-pdf-management .sb i{display:block;width:25%;height:100%;background:var(--blue)}
 .pg-pdf-management .row2{grid-template-columns:1.04fr 1fr}
-.pg-pdf-management .row3{grid-template-columns:.93fr 1.12fr .98fr}
+.pg-pdf-management .row3{grid-template-columns:repeat(2,minmax(0,1fr))}
 .pg-pdf-management .ch, .pg-pdf-management .fl{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .pg-pdf-management .ch{margin-bottom:8px}
 .pg-pdf-management .ch h3, .pg-pdf-management .fl h3{margin:0;font-size:16.5px;color:var(--navy)}
@@ -71,20 +71,19 @@
 .pg-pdf-management .donut div{width:92px;height:92px;display:grid;place-content:center;border-radius:50%;background:#fff;text-align:center}
 .pg-pdf-management .donut b{font-size:17px}
 .pg-pdf-management .ds{flex:1;display:grid;gap:12px;font-size:11px}
+.pg-pdf-management .distribution-list{max-height:180px;overflow-y:auto;align-content:start;padding-right:4px}
+.pg-pdf-management .distribution-empty{margin:0;color:var(--mut)}
 .pg-pdf-management .ds div{display:grid;grid-template-columns:14px 1fr 38px 38px;gap:6px;align-items:center}
 .pg-pdf-management .ds i{width:13px;height:13px;border-radius:50%}
 .pg-pdf-management .ds b, .pg-pdf-management .ds span{text-align:right}
 .pg-pdf-management .ds span{color:var(--mut)}
-.pg-pdf-management .ru div{display:grid;grid-template-columns:26px 42px 1fr 88px;align-items:center;gap:10px;height:35px;border-top:1px solid var(--line);font-size:10.5px}
-.pg-pdf-management .ru div:first-child{border-top:0}
 .pg-pdf-management .thumb{width:42px;height:27px;display:grid;place-items:center;border-radius:3px;background:#dcecff;color:var(--navy)}
-.pg-pdf-management .ru .d{color:var(--mut);text-align:right}
-.pg-pdf-management .rk{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#d8e8fb;color:var(--navy);font-size:10px}
 .pg-pdf-management .fl{align-items:center;margin-bottom:12px}
 .pg-pdf-management .fl h3{margin-right:auto}
 .pg-pdf-management .fi{height:32px;display:flex;align-items:center;gap:9px;padding:0 11px;color:#27456f;font-size:10.5px}
 .pg-pdf-management .fi input{width:215px;border:0;outline:0;font:10.5px Poppins}
 .pg-pdf-management .sel{min-width:125px;justify-content:space-between}
+.pg-pdf-management .sort-select{min-width:150px;cursor:pointer}
 .pg-pdf-management .btn{height:32px;padding:0 18px;display:inline-flex;align-items:center;gap:9px;border:0;border-radius:5px;background:var(--navy);color:#fff;font:500 11px Poppins;cursor:pointer}
 .pg-pdf-management .tw{overflow-x:auto}
 .pg-pdf-management table{width:100%;min-width:900px;border-collapse:collapse;font-size:10.5px}
@@ -95,7 +94,17 @@
 .pg-pdf-management .pill{padding:4px 12px;border-radius:10px}
 .pg-pdf-management .ok{color:#12a672;background:#d5f5e8}
 .pg-pdf-management .draft{color:#e0900a;background:#fdeab8}
-.pg-pdf-management .acts{display:flex;gap:18px;color:var(--navy);font-size:13px}
+.pg-pdf-management .acts{display:flex;align-items:center;gap:10px;color:var(--navy);font-size:13px;white-space:nowrap}
+.pg-pdf-management .icon-action{width:28px;height:28px;display:grid;place-items:center;border:1px solid #cfe0ef;border-radius:5px;background:#fff;color:var(--navy);font-size:15px;cursor:pointer}
+.pg-pdf-management .icon-action:hover,.pg-pdf-management .file-row-menu summary:hover{background:#edf5ff}
+.file-actions-popover{position:fixed;z-index:10000;width:140px;box-sizing:border-box;padding:5px;border:1px solid #e3eef6;border-radius:6px;background:#fff;box-shadow:0 6px 20px #0b2a5e24}
+.file-actions-popover button{display:block;width:100%;box-sizing:border-box;padding:7px 9px;border:0;border-radius:4px;background:#fff;color:#0b2a5e;font:11px Poppins,sans-serif;text-align:left;cursor:pointer}
+.file-actions-popover button:hover{background:#edf5ff}
+.file-actions-popover button.danger{color:#b42318}
+.file-actions-popover button:disabled{opacity:.55;cursor:not-allowed}
+.file-actions-popover button:focus-visible{outline:2px solid #1d6fe8;outline-offset:1px}
+.pg-pdf-management .download-note{color:var(--mut);font-size:9px}
+.pg-pdf-management .pending{color:#8a5a00;background:#fff1c2}
 @container (max-width:1150px){.pg-pdf-management .kpis{grid-template-columns:repeat(2,1fr)}
 .pg-pdf-management .row2, .pg-pdf-management .row3{grid-template-columns:1fr}
 .pg-pdf-management .search{width:auto;flex:1}}
