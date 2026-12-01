@@ -78,6 +78,10 @@
    the admin and authenticated app APIs. Also apply
    `backend/supabase/migrations/20261201220000_allow_pdf_in_image_bank.sql`
    to allow PDFs alongside JPG, PNG, and WebP files in the Image Bank bucket.
+   Apply `backend/supabase/migrations/20261201233000_create_assessment_leaderboard.sql`
+   to store scheduled-assessment results and enable authenticated global rankings.
+   The leaderboard uses each student's latest result and exposes display names
+   and scores, never phone numbers.
    File Management accepts PDFs in either area; published materials appear in
    the corresponding mobile libraries. The app requires active `pdf-library`
    or `image-based-test`

@@ -606,6 +606,7 @@ module.exports = {
   getAdminFiles,
   getAppFiles,
   getAppFileContent,
+  canReadFile,
   getAppHighlights,
   createAppHighlight,
   deleteAppHighlight,

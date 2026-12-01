@@ -21,6 +21,7 @@ app.use('/api/fee-plans', express.json({ limit: '1mb' }), feePlanRoutes);
 app.use('/api/payments', express.json({ limit: '16kb' }), paymentRoutes);
 app.use('/api/study-files', express.json({ limit: '64kb' }), studyFileRoutes);
 app.use('/static/pdfjs', express.static(path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build')));
+app.use('/api/user/assessments/:assessmentId/results', express.json({ limit: '256kb' }));
 app.use(express.json({ limit: '16kb' }));
 
 app.get('/', (_req, res) => res.json({ ok: true, service: 'splenexa-backend' }));

@@ -1,10 +1,13 @@
 const test = require('node:test');
+const mock = require('node:test').mock;
 const assert = require('node:assert/strict');
+const feePlanRepository = require('../src/db/fee-plan.repository');
 const {
   parseUploadMetadata,
   parseAdminFileUpdate,
   getStorageEndpoint,
   samePendingUpload,
+  canReadFile,
 } = require('../src/controllers/study-file.controller');
 
 function uploadBody(overrides = {}) {
@@ -118,4 +121,36 @@ test('samePendingUpload only resumes when the original metadata still matches', 
 
   assert.equal(samePendingUpload(original, unchanged), true);
   assert.equal(samePendingUpload(original, changed), false);
+});
+
+test('study files require an entitlement in non-production', async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const getEntitlements = mock.method(feePlanRepository, 'getUserEntitlements', async () => []);
+  process.env.NODE_ENV = 'development';
+
+  try {
+    assert.equal(await canReadFile('user-1', { areaType: 'pdf' }), false);
+    assert.equal(getEntitlements.mock.callCount(), 1);
+  } finally {
+    mock.restoreAll();
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
+});
+
+test('study files still require an entitlement in production', async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  mock.method(feePlanRepository, 'getUserEntitlements', async () => [
+    { productIds: ['pdf-library'] },
+  ]);
+  process.env.NODE_ENV = 'production';
+
+  try {
+    assert.equal(await canReadFile('user-1', { areaType: 'pdf' }), true);
+    assert.equal(await canReadFile('user-1', { areaType: 'image_bank' }), false);
+  } finally {
+    mock.restoreAll();
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
 });
