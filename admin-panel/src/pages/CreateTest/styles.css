@@ -82,6 +82,7 @@
 .pg-create-test .fb{display:flex;justify-content:flex-end;gap:16px}
 .pg-create-test .btn{height:46px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:14px;font:600 15px Poppins;cursor:pointer;border:1px solid #9bbbe0;background:#fff;color:var(--navy);padding:0 32px}
 .pg-create-test .btn.p{background:#0b2a7a;border-color:#0b2a7a;color:#fff;padding:0 26px}
+.pg-create-test .btn:disabled{opacity:.65;cursor:not-allowed}
 .pg-create-test .btn i{font-size:22px}
 @container (max-width:1100px){.pg-create-test .row4{grid-template-columns:1fr 1fr}
 .pg-create-test .duration-field{grid-column:span 2}

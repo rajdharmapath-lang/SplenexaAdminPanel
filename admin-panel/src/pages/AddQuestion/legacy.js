@@ -386,6 +386,10 @@ export default async function init(document, window) {
       showAdminToast('Enter text for all four answer options.');
       return;
     }
+    if (!Number.isInteger(correctOption) || correctOption < 0 || correctOption >= savedOptions.length) {
+      showAdminToast('Select the correct option before saving the question.');
+      return;
+    }
     if (currentSubject && questionHtml) {
       let questions;
       try {

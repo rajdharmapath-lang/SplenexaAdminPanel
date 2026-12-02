@@ -27,6 +27,8 @@ export default async function init(document, window) {
   const selectionCard = $('question-selection-card');
   const durationToggle = $('duration-enabled');
   const durationControls = $('duration-controls');
+  const createTestButton = $('create-test-submit');
+  let isSubmittingTest = false;
   let products = [];
   let subjects = [];
   let questions = [];
@@ -372,6 +374,7 @@ export default async function init(document, window) {
   });
 
   $('create-test-submit').onclick = async () => {
+    if (isSubmittingTest) return;
     const product = productSelect.value;
     const currentProductId = selectedProductId();
     const name = $('test-name').value.trim();
@@ -426,6 +429,9 @@ export default async function init(document, window) {
       $('hh').focus();
       return;
     }
+    isSubmittingTest = true;
+    createTestButton.disabled = true;
+    try {
     let subject = subjects.find(item => item.productId === currentProductId && item.name.toLowerCase() === subjectName.toLowerCase());
     const isNewSubject = !subject;
     if (!subject) {
@@ -514,6 +520,10 @@ export default async function init(document, window) {
     const query = new URLSearchParams({ productId: currentProductId, product: product, subject: subjectName });
     if (topicName) query.set('topic', topicName);
     navigate('fmge-question-bank?' + query.toString());
+    } finally {
+      isSubmittingTest = false;
+      createTestButton.disabled = false;
+    }
   };
 
   $('back-to-question-bank').onclick = () => {

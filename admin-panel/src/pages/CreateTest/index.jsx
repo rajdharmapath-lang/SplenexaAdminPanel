@@ -309,10 +309,10 @@ function CreateTestPage() {
             <div className="btn" id="cancel-create-test">
                 Cancel
               </div>
-              <div className="btn p" id="create-test-submit">
+              <button className="btn p" id="create-test-submit" type="button">
                 <i className="bi bi-plus-lg"></i>
                 Create Test
-              </div>
+              </button>
             </div>
           </div>
         </div>

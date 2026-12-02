@@ -1,4 +1,5 @@
 import { uploadAdminVideo } from '../../services/videoApi';
+import { showAdminToast } from '../../services/adminToast';
 
 const VIDEO_MIME_BY_EXTENSION = {
   mp4: 'video/mp4',
@@ -256,7 +257,14 @@ export default function init(document, window) {
       );
       uploadProgressBar.style.width = '100%';
       uploadProgressLabel.textContent = 'Upload complete';
-      videoStatus.textContent = `${result.video?.videoTitle || title} was uploaded and saved as ${status}.`;
+      const savedTitle = result.video?.videoTitle || title;
+      videoStatus.textContent = `${savedTitle} was uploaded and saved as ${status}.`;
+      showAdminToast(
+        status === 'Published'
+          ? `${savedTitle} published successfully.`
+          : `${savedTitle} uploaded successfully.`,
+        'success',
+      );
     } catch (error) {
       uploadProgressLabel.textContent = 'Upload failed';
       showError(error.message);

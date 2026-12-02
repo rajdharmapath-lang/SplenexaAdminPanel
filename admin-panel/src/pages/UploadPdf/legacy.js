@@ -3,6 +3,7 @@ import {
   saveAdminStudyFile,
   uploadAdminStudyFile,
 } from '../../services/studyFileApi';
+import { showAdminToast } from '../../services/adminToast';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -363,6 +364,13 @@ export default function init(document, window, parent) {
         ? await saveAdminStudyFile(existingFile.id, selectedFile, metadata, existingFile, window, onProgress)
         : await uploadAdminStudyFile(selectedFile, metadata, window, onProgress);
       uploadProgressLabel.textContent = isEdit ? 'Changes saved' : 'Upload complete';
+      const savedTitle = result.file?.materialTitle || title;
+      showAdminToast(
+        status === 'Published'
+          ? `${savedTitle} published successfully.`
+          : `${savedTitle} uploaded successfully.`,
+        'success',
+      );
       document.getElementById('savedTitle').textContent = isEdit
         ? 'Changes Saved'
         : status === 'Draft'
