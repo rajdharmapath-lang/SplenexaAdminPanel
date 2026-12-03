@@ -80,6 +80,39 @@ export async function loadAdminVideos(window) {
   return result.videos;
 }
 
+export async function getAdminVideoPreview(videoId, window) {
+  const result = await request(
+    `${VIDEOS_ADMIN_ENDPOINT}/${encodeURIComponent(videoId)}/preview`,
+    { window },
+  );
+  if (
+    !result ||
+    typeof result.url !== 'string' ||
+    typeof result.mimeType !== 'string'
+  ) {
+    throw new Error('The Video Management API returned invalid preview data.');
+  }
+  return result;
+}
+
+export async function updateAdminVideo(videoId, metadata, window) {
+  const result = await request(
+    `${VIDEOS_ADMIN_ENDPOINT}/${encodeURIComponent(videoId)}`,
+    { method: 'PATCH', body: metadata, window },
+  );
+  if (!result?.video || result.video.id !== videoId) {
+    throw new Error('The Video Management API did not confirm the video update.');
+  }
+  return result.video;
+}
+
+export async function deleteAdminVideo(videoId, window) {
+  return request(
+    `${VIDEOS_ADMIN_ENDPOINT}/${encodeURIComponent(videoId)}`,
+    { method: 'DELETE', window },
+  );
+}
+
 export async function uploadAdminVideo(videoFile, thumbnailFile, metadata, window, onProgress) {
   if (!videoFile || videoFile.size < 1 || videoFile.size > MAX_VIDEO_SIZE) {
     throw new Error('Select a video no larger than 10 GB.');

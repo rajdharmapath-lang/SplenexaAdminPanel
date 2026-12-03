@@ -35,6 +35,7 @@ function parseUploadMetadata(body, adminId) {
 
   const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
   const videoTitle = typeof body.videoTitle === 'string' ? body.videoTitle.trim() : '';
+  const accessType = body.accessType === undefined ? 'Paid' : body.accessType;
   const videoFileName = typeof body.videoFileName === 'string' ? body.videoFileName.trim() : '';
   const videoMimeType = typeof body.videoMimeType === 'string' ? body.videoMimeType.trim().toLowerCase() : '';
   const videoFileSize = Number(body.videoFileSize);
@@ -51,6 +52,9 @@ function parseUploadMetadata(body, adminId) {
 
   if (!subject || subject.length > 120 || !videoTitle || videoTitle.length > 180) {
     return { error: 'Select a subject and enter a video title within 180 characters.' };
+  }
+  if (!['Paid', 'Free'].includes(accessType)) {
+    return { error: 'Choose whether this video is Paid or Free.' };
   }
   if (
     !videoFileName ||
@@ -120,6 +124,7 @@ function parseUploadMetadata(body, adminId) {
     video: {
       subject,
       videoTitle,
+      accessType,
       instructor: typeof body.instructor === 'string' ? body.instructor.trim().slice(0, 180) : '',
       description: typeof body.description === 'string' ? body.description.trim().slice(0, 10000) : '',
       bucketName: VIDEO_BUCKET,
@@ -143,10 +148,75 @@ function parseUploadMetadata(body, adminId) {
   };
 }
 
+function parseVideoMetadata(body, defaultAccessType = 'Paid') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { error: 'Video details are required.' };
+  }
+
+  const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
+  const videoTitle = typeof body.videoTitle === 'string' ? body.videoTitle.trim() : '';
+  const accessType = body.accessType === undefined ? defaultAccessType : body.accessType;
+  const instructor = typeof body.instructor === 'string' ? body.instructor.trim() : '';
+  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  const durationSeconds = Number(body.durationSeconds);
+  const publishingStatus = body.publishingStatus;
+  const scheduledAt = body.scheduledAt || null;
+
+  if (!subject || subject.length > 120 || !videoTitle || videoTitle.length > 180) {
+    return { error: 'Select a subject and enter a video title within 180 characters.' };
+  }
+  if (!['Paid', 'Free'].includes(accessType)) {
+    return { error: 'Choose whether this video is Paid or Free.' };
+  }
+  if (instructor.length > 180 || description.length > 10000) {
+    return { error: 'Instructor or description exceeds the allowed length.' };
+  }
+  if (!Number.isSafeInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > MAX_VIDEO_DURATION_SECONDS) {
+    return { error: 'Video duration must be no longer than 2 hours.' };
+  }
+  if (!['Draft', 'Published', 'Scheduled'].includes(publishingStatus)) {
+    return { error: 'Choose a valid publishing status.' };
+  }
+  if (publishingStatus === 'Scheduled') {
+    const scheduledTime = Date.parse(scheduledAt);
+    if (!scheduledAt || !Number.isFinite(scheduledTime) || scheduledTime <= Date.now()) {
+      return { error: 'Choose a future publication date and time.' };
+    }
+  } else if (scheduledAt) {
+    return { error: 'A scheduled publication time is only valid for scheduled videos.' };
+  }
+  if (
+    typeof body.allowDownload !== 'boolean' ||
+    typeof body.showInCurriculum !== 'boolean' ||
+    typeof body.featuredVideo !== 'boolean' ||
+    typeof body.enableComments !== 'boolean'
+  ) {
+    return { error: 'Choose valid video settings.' };
+  }
+
+  return {
+    video: {
+      subject,
+      videoTitle,
+      accessType,
+      instructor,
+      description,
+      durationSeconds,
+      publishingStatus,
+      scheduledAt,
+      allowDownload: body.allowDownload,
+      showInCurriculum: body.showInCurriculum,
+      featuredVideo: body.featuredVideo,
+      enableComments: body.enableComments,
+    },
+  };
+}
+
 function samePendingVideo(existing, requested) {
   return existing.createdBy === requested.createdBy &&
     existing.subject === requested.subject &&
     existing.videoTitle === requested.videoTitle &&
+    existing.accessType === requested.accessType &&
     existing.videoObjectPath === requested.videoObjectPath &&
     existing.originalVideoFileName === requested.originalVideoFileName &&
     existing.videoMimeType === requested.videoMimeType &&
@@ -303,6 +373,59 @@ async function getAdminVideos(_req, res, next) {
   }
 }
 
+async function getAdminVideoPreview(req, res, next) {
+  try {
+    const video = await videoRepository.getVideoById(req.params.videoId);
+    if (!video || video.uploadStatus !== 'uploaded') {
+      return res.status(404).json({ message: 'Uploaded video not found.' });
+    }
+
+    const { data, error } = await supabase.getClient().storage
+      .from(video.bucketName)
+      .createSignedUrl(video.videoObjectPath, 60 * 60);
+    if (error) throw error;
+    return res.json({ url: data.signedUrl, mimeType: video.videoMimeType });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function updateAdminVideo(req, res, next) {
+  try {
+    const existing = await videoRepository.getVideoById(req.params.videoId);
+    if (!existing) return res.status(404).json({ message: 'Video not found.' });
+    if (existing.uploadStatus !== 'uploaded') {
+      return res.status(409).json({ message: 'Wait for the video upload to finish before editing it.' });
+    }
+
+    const parsed = parseVideoMetadata(req.body, existing.accessType || 'Paid');
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const video = await videoRepository.updateVideoMetadata(req.params.videoId, parsed.video);
+    if (!video) return res.status(404).json({ message: 'Video not found.' });
+    return res.json({ video });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function deleteAdminVideo(req, res, next) {
+  try {
+    const video = await videoRepository.getVideoById(req.params.videoId);
+    if (!video) return res.status(404).json({ message: 'Video not found.' });
+
+    const { error } = await supabase.getClient().storage
+      .from(video.bucketName)
+      .remove([video.videoObjectPath, video.thumbnailObjectPath]);
+    if (error) throw error;
+
+    const deletedVideoId = await videoRepository.deleteVideo(req.params.videoId);
+    if (!deletedVideoId) return res.status(404).json({ message: 'Video not found.' });
+    return res.json({ success: true });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function getAppVideos(_req, res, next) {
   try {
     const videos = await videoRepository.getAppVideos();
@@ -323,6 +446,7 @@ async function getAppVideos(_req, res, next) {
       videos: videos.map((video, index) => ({
         id: video.id,
         subject: video.subject,
+        accessType: video.accessType,
         title: video.videoTitle,
         instructor: video.instructor,
         description: video.description,
@@ -338,7 +462,8 @@ async function getAppVideos(_req, res, next) {
   }
 }
 
-async function canReadVideo(userId) {
+async function canReadVideo(userId, video) {
+  if (video?.accessType === 'Free') return true;
   const entitlements = await feePlanRepository.getUserEntitlements(userId);
   return entitlements.some((entitlement) =>
     (entitlement.productIds || []).map(String).includes('video-library'),
@@ -358,7 +483,7 @@ async function getAppVideoContent(req, res, next) {
     ) {
       return res.status(404).json({ message: 'Video not found.' });
     }
-    if (!await canReadVideo(req.user.id)) {
+    if (!await canReadVideo(req.user.id, video)) {
       return res.status(403).json({ message: 'Upgrade access to watch these videos.' });
     }
     if (download && !video.allowDownload) {
@@ -391,6 +516,10 @@ module.exports = {
   createUploadIntent,
   completeUpload,
   getAdminVideos,
+  parseVideoMetadata,
+  getAdminVideoPreview,
+  updateAdminVideo,
+  deleteAdminVideo,
   getAppVideos,
   canReadVideo,
   getAppVideoContent,

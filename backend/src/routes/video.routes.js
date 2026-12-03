@@ -16,8 +16,11 @@ const uploadIntentLimit = rateLimit({
 
 adminRouter.use(requireQuestionBankAdmin);
 adminRouter.get('/', controller.getAdminVideos);
+adminRouter.get('/:videoId/preview', controller.getAdminVideoPreview);
 adminRouter.post('/upload-intent', uploadIntentLimit, controller.createUploadIntent);
 adminRouter.post('/:videoId/complete', controller.completeUpload);
+adminRouter.patch('/:videoId', controller.updateAdminVideo);
+adminRouter.delete('/:videoId', controller.deleteAdminVideo);
 router.use('/admin', adminRouter);
 
 router.get('/', requireAuth, controller.getAppVideos);

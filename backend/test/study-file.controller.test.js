@@ -2,17 +2,20 @@ const test = require('node:test');
 const mock = require('node:test').mock;
 const assert = require('node:assert/strict');
 const feePlanRepository = require('../src/db/fee-plan.repository');
+const studyFileRepository = require('../src/db/study-file.repository');
 const {
   parseUploadMetadata,
   parseAdminFileUpdate,
   getStorageEndpoint,
   samePendingUpload,
   canReadFile,
+  getAppFiles,
 } = require('../src/controllers/study-file.controller');
 
 function uploadBody(overrides = {}) {
   return {
     areaType: 'pdf',
+    accessType: 'Paid',
     subject: 'Neurology',
     materialTitle: 'Revision Notes.pdf',
     fileName: 'revision-notes.pdf',
@@ -48,8 +51,17 @@ test('parseUploadMetadata builds a subject-folder path and strips a duplicate ti
 
   assert.equal(parsed.error, undefined);
   assert.equal(parsed.file.bucketName, 'PDF');
+  assert.equal(parsed.file.accessType, 'Paid');
   assert.equal(parsed.file.objectPath, 'Neurology/Revision Notes.pdf');
   assert.equal(parsed.file.fileSize, 1024);
+});
+
+test('parseUploadMetadata accepts Free access and rejects unsupported access types', () => {
+  const freeFile = parseUploadMetadata(uploadBody({ accessType: 'Free' }), 'admin-1');
+  const invalidFile = parseUploadMetadata(uploadBody({ accessType: 'Trial' }), 'admin-1');
+
+  assert.equal(freeFile.file.accessType, 'Free');
+  assert.equal(invalidFile.error, 'Choose whether this material is Paid or Free.');
 });
 
 test('parseUploadMetadata allows PDF uploads in the Image Bank bucket', () => {
@@ -76,6 +88,17 @@ test('parseAdminFileUpdate recalculates the storage path from edited subject and
   assert.equal(result.error, undefined);
   assert.equal(result.file.objectPath, 'Pathology/Updated Notes.pdf');
   assert.equal(result.file.bucketName, 'PDF');
+});
+
+test('parseAdminFileUpdate preserves access type when an older editor omits it', () => {
+  const existing = parseUploadMetadata(uploadBody({ accessType: 'Free' }), 'admin-1').file;
+  const updated = parseAdminFileUpdate(
+    existing,
+    { ...uploadBody(), accessType: undefined },
+    'admin-1',
+  );
+
+  assert.equal(updated.file.accessType, 'Free');
 });
 
 test('parseUploadMetadata accepts the 1 GB limit and sanitizes path separators', () => {
@@ -152,5 +175,40 @@ test('study files still require an entitlement in production', async () => {
     mock.restoreAll();
     if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousNodeEnv;
+  }
+});
+
+test('Free study files do not require a product entitlement', async () => {
+  const getEntitlements = mock.method(feePlanRepository, 'getUserEntitlements', async () => []);
+
+  try {
+    assert.equal(await canReadFile('user-1', { areaType: 'pdf', accessType: 'Free' }), true);
+    assert.equal(getEntitlements.mock.callCount(), 0);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('app study-file catalog includes access type for each file', async () => {
+  mock.method(studyFileRepository, 'getAppFiles', async () => [{
+    id: 'file-1',
+    areaType: 'pdf',
+    accessType: 'Free',
+    subject: 'Anatomy',
+    materialTitle: 'Introductory Notes',
+  }]);
+  const res = {
+    body: null,
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+
+  try {
+    await getAppFiles({ query: { areaType: 'pdf' } }, res, (error) => { throw error; });
+    assert.equal(res.body.files[0].accessType, 'Free');
+  } finally {
+    mock.restoreAll();
   }
 });

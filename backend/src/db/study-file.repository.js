@@ -4,6 +4,7 @@ function mapFile(row) {
   return {
     id: row.file_id,
     areaType: row.area_type,
+    accessType: row.access_type || 'Paid',
     subject: row.subject,
     materialTitle: row.material_title,
     instructor: row.instructor,
@@ -32,6 +33,7 @@ async function createFile(file) {
     .from('study_files')
     .insert({
       area_type: file.areaType,
+      access_type: file.accessType,
       subject: file.subject,
       material_title: file.materialTitle,
       instructor: file.instructor,
@@ -114,6 +116,7 @@ async function updateFileDetails(fileId, file, uploadComplete = false) {
   const updatedAt = new Date().toISOString();
   const updates = {
     area_type: file.areaType,
+    access_type: file.accessType,
     subject: file.subject,
     material_title: file.materialTitle,
     instructor: file.instructor,

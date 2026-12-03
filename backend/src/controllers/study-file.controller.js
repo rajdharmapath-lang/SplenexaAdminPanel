@@ -35,6 +35,7 @@ function parseUploadMetadata(body, adminId) {
   }
   const areaType = typeof body.areaType === 'string' ? body.areaType : '';
   const area = AREA_TYPES[areaType];
+  const accessType = body.accessType === undefined ? 'Paid' : body.accessType;
   const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
   const materialTitle = typeof body.materialTitle === 'string' ? body.materialTitle.trim() : '';
   const originalFileName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
@@ -45,6 +46,9 @@ function parseUploadMetadata(body, adminId) {
 
   if (!area || !subject || subject.length > 120 || !materialTitle || materialTitle.length > 180) {
     return { error: 'Select an area type and subject, and enter a material title within 180 characters.' };
+  }
+  if (!['Paid', 'Free'].includes(accessType)) {
+    return { error: 'Choose whether this material is Paid or Free.' };
   }
   if (
     !originalFileName ||
@@ -86,6 +90,7 @@ function parseUploadMetadata(body, adminId) {
   return {
     file: {
       areaType,
+      accessType,
       subject,
       materialTitle,
       instructor: typeof body.instructor === 'string' ? body.instructor.trim().slice(0, 180) : '',
@@ -180,6 +185,7 @@ async function createUploadIntent(req, res, next) {
 function samePendingUpload(existing, requested) {
   return existing.createdBy === requested.createdBy &&
     existing.areaType === requested.areaType &&
+    existing.accessType === requested.accessType &&
     existing.subject === requested.subject &&
     existing.materialTitle === requested.materialTitle &&
     existing.bucketName === requested.bucketName &&
@@ -245,6 +251,7 @@ async function deleteAdminFile(req, res, next) {
 function parseAdminFileUpdate(existing, body, adminId) {
   const parsed = parseUploadMetadata({
     ...body,
+    accessType: body?.accessType ?? existing.accessType ?? 'Paid',
     fileName: body?.fileName || existing.originalFileName,
     mimeType: body?.mimeType || existing.mimeType,
     fileSize: body?.fileSize ?? existing.fileSize,
@@ -455,6 +462,7 @@ async function getAdminFiles(_req, res, next) {
 }
 
 async function canReadFile(userId, file) {
+  if (file.accessType === 'Free') return true;
   const entitlements = await feePlanRepository.getUserEntitlements(userId);
   const productIds = new Set(
     entitlements.flatMap((entitlement) => entitlement.productIds || []).map(String),
@@ -473,6 +481,7 @@ async function getAppFiles(req, res, next) {
       files: files.map((file) => ({
         id: file.id,
         areaType: file.areaType,
+        accessType: file.accessType,
         subject: file.subject,
         materialTitle: file.materialTitle,
         instructor: file.instructor,

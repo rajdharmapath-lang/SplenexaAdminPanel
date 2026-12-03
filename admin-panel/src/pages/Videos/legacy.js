@@ -1,7 +1,14 @@
 // Behaviour carried over unchanged from the original HTML page.
 // Runs once after the JSX markup mounts; `document`, `window`, `parent` and timers are
 // scoped shims provided by useLegacyScript (see src/legacy/useLegacyScript.js).
-import { loadAdminVideos } from '../../services/videoApi';
+import {
+  deleteAdminVideo,
+  getAdminVideoPreview,
+  loadAdminVideos,
+} from '../../services/videoApi';
+import { requestAdminConfirmation } from '../../services/adminConfirmation';
+import { showAdminToast } from '../../services/adminToast';
+import { navigate } from '../../routes';
 
 export default function init(document, window, parent, setTimeout, setInterval) {
 const uploadButton=document.getElementById('upload-video-button');
@@ -27,6 +34,8 @@ const TV=[['High Yield Anatomy Revision',12456,'#0a56a8','t1'],['Medicine Import
 $('tp').innerHTML=TV.map(t=>`<div><span class="th ${t[3]}"><i class="bi bi-play-circle-fill"></i></span><span>${t[0]}</span><span class="bar"><i style="width:${t[1]/12456*205}px;background:${t[2]}"></i>${t[1].toLocaleString('en-US')} views</span></div>`).join('');
 let active=true;
 const rows=$('rows');
+const previewDialog=$('video-preview-dialog');
+const previewPlayer=$('video-preview-player');
 const categoryDonut=$('video-category-donut');
 const categoryTotal=$('video-category-total');
 const categoryLegend=$('video-category-legend');
@@ -192,10 +201,101 @@ function renderVideos(){
   statusCell.appendChild(status);
   row.appendChild(statusCell);
   const actions=document.createElement('td');
-  actions.textContent='—';
+  actions.className='video-actions';
+  [
+   ['preview','bi-eye','Preview video',''],
+   ['edit','bi-pencil','Edit video details',''],
+   ['delete','bi-trash','Delete video','danger'],
+  ].forEach(([action,icon,label,variant])=>{
+   const button=document.createElement('button');
+   button.type='button';
+   button.className=`video-action${variant?' '+variant:''}`;
+   button.dataset.videoAction=action;
+   button.dataset.videoId=video.id;
+   button.title=label;
+   if(video.uploadStatus!=='uploaded'&&(action==='preview'||action==='edit')){
+    button.disabled=true;
+    button.title='Available after the upload finishes';
+   }
+   button.setAttribute('aria-label',`${label}: ${video.videoTitle}`);
+   const iconElement=document.createElement('i');
+   iconElement.className=`bi ${icon}`;
+   iconElement.setAttribute('aria-hidden','true');
+   button.appendChild(iconElement);
+   actions.appendChild(button);
+  });
   row.appendChild(actions);
   rows.appendChild(row);
  });
+}
+
+async function previewVideo(video,button){
+ button.disabled=true;
+ try{
+  const preview=await getAdminVideoPreview(video.id,window);
+  if(!active)return;
+  previewPlayer.src=preview.url;
+  previewPlayer.load();
+  previewDialog.showModal();
+ }catch(error){
+  if(active)showAdminToast(`Unable to preview "${video.videoTitle}". ${error.message}`);
+ }finally{
+  button.disabled=false;
+ }
+}
+
+async function removeVideo(video,button){
+ let confirmed;
+ try{
+  confirmed=await requestAdminConfirmation(
+   `Delete "${video.videoTitle}" and its stored video and thumbnail?`,
+  );
+ }catch(error){
+  showAdminToast(error.message);
+  return;
+ }
+ if(!confirmed)return;
+
+ button.disabled=true;
+ try{
+  await deleteAdminVideo(video.id,window);
+  if(!active)return;
+  videos=videos.filter(item=>item.id!==video.id);
+  renderDistributions();
+  renderVideos();
+  showAdminToast(`"${video.videoTitle}" was deleted.`, 'success');
+ }catch(error){
+  if(active)showAdminToast(`Unable to delete "${video.videoTitle}". ${error.message}`);
+ }finally{
+  button.disabled=false;
+ }
+}
+
+function handleVideoAction(event){
+ const button=event.target instanceof Element
+  ?event.target.closest('button[data-video-action]')
+  :null;
+ if(!button||!rows.contains(button))return;
+ const video=videos.find(item=>item.id===button.dataset.videoId);
+ if(!video){
+  showAdminToast('The selected video is no longer available.');
+  return;
+ }
+ if(button.dataset.videoAction==='preview')void previewVideo(video,button);
+ else if(button.dataset.videoAction==='edit')navigate(
+  `fmge-upload-video?videoId=${encodeURIComponent(video.id)}`,
+ );
+ else if(button.dataset.videoAction==='delete')void removeVideo(video,button);
+}
+
+function closeVideoPreview(){
+ previewPlayer.pause();
+ previewPlayer.removeAttribute('src');
+ previewPlayer.load();
+}
+
+function closePreviewDialog(){
+ if(previewDialog.open)previewDialog.close();
 }
 
 function handleSort(event){
@@ -223,6 +323,9 @@ sortButtons.forEach(button=>{
  button.dataset.direction=isActive?'descending':'';
  button.closest('th').setAttribute('aria-sort',isActive?'descending':'none');
 });
+rows.addEventListener('click',handleVideoAction);
+$('close-video-preview').addEventListener('click',closePreviewDialog);
+previewDialog.addEventListener('close',closeVideoPreview);
 loadAdminVideos(window)
  .then(result=>{if(active){videos=result;renderDistributions();renderVideos()}})
  .catch(error=>{
@@ -233,6 +336,9 @@ loadAdminVideos(window)
 return ()=>{
  active=false;
  uploadButton.removeEventListener('click',openUpload);
+ rows.removeEventListener('click',handleVideoAction);
+ $('close-video-preview').removeEventListener('click',closePreviewDialog);
+ previewDialog.removeEventListener('close',closeVideoPreview);
  sortButtons.forEach(button=>button.removeEventListener('click',handleSort));
 };
 }

@@ -4,6 +4,7 @@ function mapVideo(row) {
   return {
     id: row.video_id,
     subject: row.subject,
+    accessType: row.access_type || 'Paid',
     videoTitle: row.video_title,
     instructor: row.instructor,
     description: row.description,
@@ -36,6 +37,7 @@ async function createVideo(video) {
     .from('study_videos')
     .insert({
       subject: video.subject,
+      access_type: video.accessType,
       video_title: video.videoTitle,
       instructor: video.instructor,
       description: video.description,
@@ -80,6 +82,42 @@ async function getVideoById(videoId) {
     .maybeSingle();
   if (error) throw error;
   return data ? mapVideo(data) : null;
+}
+
+async function updateVideoMetadata(videoId, metadata) {
+  const { data, error } = await supabase.getClient()
+    .from('study_videos')
+    .update({
+      subject: metadata.subject,
+      access_type: metadata.accessType,
+      video_title: metadata.videoTitle,
+      instructor: metadata.instructor,
+      description: metadata.description,
+      duration_seconds: metadata.durationSeconds,
+      publishing_status: metadata.publishingStatus,
+      scheduled_at: metadata.scheduledAt,
+      allow_download: metadata.allowDownload,
+      show_in_curriculum: metadata.showInCurriculum,
+      featured_video: metadata.featuredVideo,
+      enable_comments: metadata.enableComments,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('video_id', videoId)
+    .select('*')
+    .maybeSingle();
+  if (error) throw error;
+  return data ? mapVideo(data) : null;
+}
+
+async function deleteVideo(videoId) {
+  const { data, error } = await supabase.getClient()
+    .from('study_videos')
+    .delete()
+    .eq('video_id', videoId)
+    .select('video_id')
+    .maybeSingle();
+  if (error) throw error;
+  return data ? data.video_id : null;
 }
 
 async function getPendingVideoByPath(videoObjectPath, adminId) {
@@ -145,6 +183,8 @@ module.exports = {
   createVideo,
   getAdminVideos,
   getVideoById,
+  updateVideoMetadata,
+  deleteVideo,
   getPendingVideoByPath,
   markVideoUploaded,
   deletePendingVideo,

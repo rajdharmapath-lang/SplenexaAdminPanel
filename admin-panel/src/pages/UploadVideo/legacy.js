@@ -1,5 +1,11 @@
-import { uploadAdminVideo } from '../../services/videoApi';
+import {
+  getAdminVideoPreview,
+  loadAdminVideos,
+  updateAdminVideo,
+  uploadAdminVideo,
+} from '../../services/videoApi';
 import { showAdminToast } from '../../services/adminToast';
+import { navigate } from '../../routes';
 
 const VIDEO_MIME_BY_EXTENSION = {
   mp4: 'video/mp4',
@@ -24,6 +30,9 @@ export default function init(document, window) {
   const videoTitle = document.getElementById('video-title');
   const subject = document.getElementById('video-subject');
   const instructor = document.getElementById('video-instructor');
+  const accessType = document.getElementById('video-access-type');
+  const durationInput = document.getElementById('video-edit-duration');
+  const durationWrap = document.getElementById('video-edit-duration-wrap');
   const description = document.getElementById('video-description');
   const videoPreviewPlayer = document.getElementById('video-preview-player');
   const videoPreviewPlaceholder = document.getElementById('video-preview-placeholder');
@@ -45,6 +54,11 @@ export default function init(document, window) {
   const uploadProgressLabel = document.getElementById('video-upload-progress-label');
   const uploadProgressBar = document.getElementById('video-upload-progress-bar');
   const uploadName = document.getElementById('video-upload-name');
+  const root = document.body;
+  const backButton = document.getElementById('back-to-videos');
+  const pageTitle = document.getElementById('video-page-title');
+  const pageSubtitle = document.getElementById('video-page-subtitle');
+  const editVideoId = new URLSearchParams(window.location.search).get('videoId');
   const cleanups = [];
   let selectedVideoFile = null;
   let selectedThumbnailFile = null;
@@ -52,12 +66,82 @@ export default function init(document, window) {
   let thumbnailPreviewUrl = null;
   let durationSeconds = null;
   let isSaving = false;
+  let editingVideo = null;
 
   const listen = (element, type, handler) => {
     element.addEventListener(type, handler);
     cleanups.push(() => element.removeEventListener(type, handler));
   };
   const extensionOf = (file) => file.name.split('.').pop()?.toLowerCase();
+  const statusRadios = Array.from(document.querySelectorAll('input[name="p"]'));
+
+  function setSelectedStatus(status) {
+    const radio = statusRadios.find((item) => item.value === status);
+    if (!radio) throw new Error(`Unsupported video status: ${status}`);
+    radio.checked = true;
+    setScheduleVisibility(status);
+  }
+
+  function toLocalDateTime(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+  }
+
+  async function loadVideoForEdit() {
+    root.classList.add('is-editing-video');
+    pageTitle.textContent = 'Edit Video';
+    pageSubtitle.textContent = 'Update video details, access settings and publishing status.';
+    durationWrap.hidden = false;
+    saveDraftButton.hidden = true;
+    publishButton.disabled = true;
+    videoStatus.textContent = 'Loading video details…';
+
+    try {
+      const videos = await loadAdminVideos(window);
+      const video = videos.find((item) => item.id === editVideoId);
+      if (!video) throw new Error('The selected video could not be found.');
+      if (video.uploadStatus !== 'uploaded') {
+        throw new Error('Wait for the video upload to finish before editing it.');
+      }
+
+      const preview = await getAdminVideoPreview(video.id, window);
+      editingVideo = video;
+      videoTitle.value = video.videoTitle || '';
+      if (!Array.from(subject.options).some((option) => option.value === video.subject)) {
+        const existingSubject = document.createElement('option');
+        existingSubject.value = video.subject;
+        existingSubject.textContent = video.subject;
+        subject.appendChild(existingSubject);
+      }
+      subject.value = video.subject || '';
+      instructor.value = video.instructor || '';
+      accessType.value = video.accessType || 'Paid';
+      durationSeconds = Number(video.durationSeconds);
+      durationInput.value = String(durationSeconds);
+      description.textContent = video.description || '';
+      allowDownload.checked = video.allowDownload === true;
+      enableComments.checked = video.enableComments === true;
+      featuredVideo.checked = video.featuredVideo === true;
+      showInCurriculum.checked = video.showInCurriculum === true;
+      setSelectedStatus(video.publishingStatus || 'Draft');
+      scheduleAt.value = video.scheduledAt ? toLocalDateTime(video.scheduledAt) : '';
+      videoPreviewPlayer.src = preview.url;
+      videoPreviewPlayer.hidden = false;
+      videoPreviewPlaceholder.hidden = true;
+      videoPreviewPlayer.load();
+      uploadName.textContent = video.originalVideoFileName || video.videoTitle;
+      uploadProgressLabel.textContent = 'Existing video — file replacement is not available in edit mode.';
+      uploadProgressBar.style.width = '100%';
+      videoStatus.textContent = 'Video details loaded. Edit the values and save your changes.';
+      updateThumbnailName();
+      publishButton.disabled = false;
+    } catch (error) {
+      showError(`Unable to load video details. ${error.message}`);
+    }
+  }
 
   function updateThumbnailName() {
     const name = videoTitle.value.trim();
@@ -197,27 +281,29 @@ export default function init(document, window) {
       subject.focus();
       return;
     }
-    if (!selectedVideoFile) {
+    if (!['Paid', 'Free'].includes(accessType.value)) {
+      showError('Choose whether this video is Paid or Free.');
+      accessType.focus();
+      return;
+    }
+    if (!editingVideo && !selectedVideoFile) {
       showError('Choose a video file before saving.');
       videoDropzone.focus();
       return;
     }
-    if (durationSeconds === null) {
-      showError('Wait for the video duration to load before uploading.');
-      videoDropzone.focus();
+    const duration = editingVideo ? Number(durationInput.value) : durationSeconds;
+    if (!Number.isSafeInteger(duration) || duration < 1 || duration > MAX_VIDEO_DURATION_SECONDS) {
+      showError('Video duration must be between 1 second and 2 hours.');
+      if (editingVideo) durationInput.focus();
+      else videoDropzone.focus();
       return;
     }
-    if (durationSeconds > MAX_VIDEO_DURATION_SECONDS) {
-      showError('Video duration must be no longer than 2 hours.');
-      videoDropzone.focus();
-      return;
-    }
-    if (!selectedThumbnailFile) {
+    if (!editingVideo && !selectedThumbnailFile) {
       showError('Choose a JPG or PNG thumbnail before saving.');
       thumbnailDropzone.focus();
       return;
     }
-    if (videoDescription.length < 20) {
+    if (!editingVideo && videoDescription.length < 20) {
       showError('Description must be at least 20 characters.');
       description.focus();
       return;
@@ -232,8 +318,9 @@ export default function init(document, window) {
       subject: subject.value,
       videoTitle: title,
       instructor: instructor.value.trim(),
+      accessType: accessType.value,
       description: videoDescription,
-      durationSeconds,
+      durationSeconds: duration,
       publishingStatus: status,
       scheduledAt: status === 'Scheduled' ? new Date(scheduleAt.value).toISOString() : null,
       allowDownload: allowDownload.checked,
@@ -248,6 +335,14 @@ export default function init(document, window) {
     uploadProgressBar.style.width = '0%';
     uploadProgressLabel.textContent = 'Preparing secure upload…';
     try {
+      if (editingVideo) {
+        const updated = await updateAdminVideo(editingVideo.id, metadata, window);
+        videoStatus.textContent = `${updated.videoTitle} was updated successfully.`;
+        showAdminToast(`"${updated.videoTitle}" was updated.`, 'success');
+        navigate('fmge-videos');
+        return;
+      }
+
       const result = await uploadAdminVideo(
         selectedVideoFile,
         selectedThumbnailFile,
@@ -339,9 +434,16 @@ export default function init(document, window) {
     const status = document.querySelector('input[name="p"]:checked')?.value || 'Published';
     saveVideo(status);
   });
+  listen(backButton, 'click', () => navigate('fmge-videos'));
 
   setScheduleVisibility(document.querySelector('input[name="p"]:checked')?.value || 'Published');
   updateThumbnailName();
+  if (editVideoId) {
+    const publishLabel = Array.from(publishButton.childNodes)
+      .find((node) => node.nodeType === 3);
+    if (publishLabel) publishLabel.textContent = ' Save Changes';
+    void loadVideoForEdit();
+  }
 
   return () => {
     cleanups.forEach((cleanup) => cleanup());

@@ -28,19 +28,19 @@ function UploadVideoPage() {
           <div className="hd">
             <div>
               <h1>
-                Upload Video
+                <span id="video-page-title">Upload Video</span>
                 {" "}
                 <i className="bi bi-cloud-arrow-up-fill"></i>
               </h1>
-              <p>
+              <p id="video-page-subtitle">
                 Upload and configure FMGE video content. Add details, set access and publish to students.
               </p>
             </div>
             <div className="hr">
-              <div className="back">
+              <button className="back" id="back-to-videos" type="button">
                 <i className="bi bi-arrow-left"></i>
                 Back to Videos
-              </div>
+              </button>
               <div className="date">
                 <i className="bi bi-calendar-event"></i>
                 01 Apr 2024 - 30 Apr 2024
@@ -80,7 +80,7 @@ function UploadVideoPage() {
                         *
                       </s>
                     </label>
-                    <div className="sl">
+                    <div className="sl form-dropdown">
                       <select id="video-subject" aria-label="Subject" defaultValue="" required>
                         <option value="">
                           Select subject
@@ -118,6 +118,33 @@ function UploadVideoPage() {
                       id="video-instructor"
                       name="instructor"
                       placeholder="Enter instructor name"
+                    />
+                  </div>
+                  <div className="access-type-field">
+                    <label className="f" htmlFor="video-access-type">
+                      Access Type
+                      {" "}
+                      <s>*</s>
+                    </label>
+                    <div className="sl form-dropdown">
+                      <select id="video-access-type" aria-label="Access Type" defaultValue="Paid" required>
+                        <option value="Paid">Paid</option>
+                        <option value="Free">Free</option>
+                      </select>
+                      <i className="bi bi-chevron-down"></i>
+                    </div>
+                  </div>
+                  <div className="video-edit-duration" hidden id="video-edit-duration-wrap">
+                    <label className="f" htmlFor="video-edit-duration">
+                      Duration (seconds)
+                    </label>
+                    <input
+                      className="in"
+                      id="video-edit-duration"
+                      max="7200"
+                      min="1"
+                      required
+                      type="number"
                     />
                   </div>
                 </div>
@@ -158,7 +185,7 @@ function UploadVideoPage() {
                   ></div>
                 </div>
               </div>
-              <div className="card">
+              <div className="card" id="video-upload-card">
                 <h3 style={{ marginBottom: "0" }}>
                   <i className="bi bi-cloud-arrow-up-fill"></i>
                   Video File Upload
@@ -220,7 +247,7 @@ function UploadVideoPage() {
                   Video and thumbnail are saved securely in the Video storage bucket.
                 </div>
               </div>
-              <div className="card">
+              <div className="card" id="video-thumbnail-card">
                 <div className="tn">
                   <div>
                     <h3 style={{ marginBottom: "8px", fontSize: "15.5px", gap: "24px" }}>

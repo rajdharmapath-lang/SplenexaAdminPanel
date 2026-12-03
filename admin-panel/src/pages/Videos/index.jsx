@@ -272,6 +272,20 @@ function VideosPage() {
           </div>
         </div>
       </main>
+      <dialog className="video-dialog preview-dialog" id="video-preview-dialog">
+        <div className="video-dialog-heading">
+          <h2>Video Preview</h2>
+          <button
+            aria-label="Close preview"
+            className="video-dialog-close"
+            id="close-video-preview"
+            type="button"
+          >
+            <i className="bi bi-x-lg" aria-hidden="true"></i>
+          </button>
+        </div>
+        <video controls id="video-preview-player" playsInline></video>
+      </dialog>
     </div>
   );
 }

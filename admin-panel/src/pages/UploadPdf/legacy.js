@@ -4,6 +4,7 @@ import {
   uploadAdminStudyFile,
 } from '../../services/studyFileApi';
 import { showAdminToast } from '../../services/adminToast';
+import { navigate } from '../../routes';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -15,6 +16,7 @@ export default function init(document, window, parent) {
   const dropzone = document.getElementById('pdfDropzone');
   const fileInput = document.getElementById('studyFileInput');
   const areaType = document.getElementById('areaType');
+  const accessType = document.getElementById('accessType');
   const previewArea = document.getElementById('previewArea');
   const previewPlaceholder = document.getElementById('previewPlaceholder');
   const previewCanvas = document.getElementById('previewCanvas');
@@ -312,6 +314,7 @@ export default function init(document, window, parent) {
 
     if (!title || !subject) return 'Enter a material title and subject.';
     if (!areaType.value) return 'Select an Area Type.';
+    if (!['Paid', 'Free'].includes(accessType.value)) return 'Choose whether this material is Paid or Free.';
     if (fileError && (!isEdit || selectedFile)) return fileError;
     if (editorText.length < 20) return 'Description must be at least 20 characters.';
     if (scheduled && (!scheduleDate || new Date(scheduleDate) <= new Date())) {
@@ -336,6 +339,7 @@ export default function init(document, window, parent) {
     const scheduleDate = document.getElementById('scheduleDate').value;
     const metadata = {
       areaType: areaType.value,
+      accessType: accessType.value,
       subject,
       materialTitle: title,
       instructor: document.getElementById('instructor').value.trim(),
@@ -371,18 +375,13 @@ export default function init(document, window, parent) {
           : `${savedTitle} uploaded successfully.`,
         'success',
       );
-      document.getElementById('savedTitle').textContent = isEdit
-        ? 'Changes Saved'
-        : status === 'Draft'
-          ? 'Draft Saved'
-          : 'File Uploaded';
-      document.getElementById('savedMessage').textContent =
-        `${result.file?.materialTitle || title} was ${isEdit ? 'updated' : 'uploaded'} successfully.`;
-      const savedModal = document.getElementById('savedModal');
-      savedModal.hidden = false;
-      savedModal.classList.add('visible');
+      navigate('fmge-pdf-management');
     } catch (error) {
       showError(error.message);
+      showAdminToast(
+        `${isEdit ? 'Unable to save changes' : 'File upload failed'}: ${error.message} Please try again.`,
+        'error',
+      );
       uploadProgressLabel.textContent = 'Upload failed';
     } finally {
       isSaving = false;
@@ -395,14 +394,6 @@ export default function init(document, window, parent) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     saveFile(document.getElementById('publishingStatus').value);
-  });
-
-  document.querySelectorAll('#savedModal [data-close]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const savedModal = document.getElementById('savedModal');
-      savedModal.classList.remove('visible');
-      savedModal.hidden = true;
-    });
   });
 
   function setReadOnlyMode(readOnly) {
@@ -444,6 +435,7 @@ export default function init(document, window, parent) {
     }
     document.getElementById('subject').value = existingFile.subject;
     areaType.value = existingFile.areaType;
+    accessType.value = existingFile.accessType || 'Paid';
     document.getElementById('instructor').value = existingFile.instructor || '';
     document.getElementById('publishingStatus').value = existingFile.publishingStatus;
     document.getElementById('scheduleField').hidden = existingFile.publishingStatus !== 'Scheduled';

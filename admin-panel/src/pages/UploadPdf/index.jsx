@@ -72,7 +72,7 @@ function UploadPdfPage() {
                       <label className="label" htmlFor="subject">
                         Subject *
                       </label>
-                      <select className="control" id="subject" required style={{ width: "100%" }}>
+                      <select className="control" id="subject" required style={{ width: "calc(100% - 6px)", marginLeft: 6 }}>
                         <option value="">
                           Select subject
                         </option>
@@ -147,11 +147,22 @@ function UploadPdfPage() {
                     </div>
                   </div>
                   <div className="form-grid details-publishing-grid">
-                    <div className="field">
-                      <label className="label" htmlFor="instructor">
-                        Instructor
-                      </label>
-                      <input className="control" id="instructor" type="text" placeholder="Enter instructor name" style={{ width: "100%" }} />
+                    <div>
+                      <div className="field">
+                        <label className="label" htmlFor="instructor">
+                          Instructor
+                        </label>
+                        <input className="control" id="instructor" type="text" placeholder="Enter instructor name" style={{ width: "100%" }} />
+                      </div>
+                      <div className="field">
+                        <label className="label" htmlFor="accessType">
+                          Access Type *
+                        </label>
+                        <select className="control" id="accessType" required style={{ width: "calc(100% - 6px)", marginLeft: 6 }} defaultValue="Paid">
+                          <option value="Paid">Paid</option>
+                          <option value="Free">Free</option>
+                        </select>
+                      </div>
                     </div>
                     <div className="publishing-options-inline">
                       <div className="section-title">
@@ -346,22 +357,6 @@ function UploadPdfPage() {
           </form>
         </section>
       </main>
-      <div className="modal" id="savedModal" hidden>
-        <div className="modal-box">
-          <div className="modal-head">
-            <h2 id="savedTitle">
-              File saved
-            </h2>
-            <button className="close" data-close="">
-              ×
-            </button>
-          </div>
-          <p id="savedMessage" className="notice"></p>
-          <button className="btn primary" data-close="">
-            Done
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
