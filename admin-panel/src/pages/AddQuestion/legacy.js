@@ -81,7 +81,13 @@ export default async function init(document, window) {
   }
 
   document.getElementById('back-to-question-bank').onclick = () => {
-    navigate('fmge-question-bank');
+    const query = new URLSearchParams();
+    if (product) query.set('product', product);
+    if (productId) query.set('productId', productId);
+    if (subject) query.set('subject', subject);
+    if (topic) query.set('topic', topic);
+    const queryString = query.toString();
+    navigate(`fmge-question-bank${queryString ? `?${queryString}` : ''}`);
   };
 
   const editorFonts = [
@@ -111,6 +117,13 @@ export default async function init(document, window) {
     document.head.appendChild(fontLink);
     loadedFonts.add(font);
   }
+  function loadEditorFonts(editor) {
+    editor.querySelectorAll('[style*="font-family"],font[face]').forEach(node => {
+      const family = node.style.fontFamily || node.getAttribute('face') || '';
+      const selectedFont = family.split(',')[0].replace(/["']/g, '').trim();
+      if (editorFonts.includes(selectedFont)) loadEditorFont(selectedFont);
+    });
+  }
   loadEditorFont('Poppins');
 
   const editorActions = [
@@ -121,7 +134,11 @@ export default async function init(document, window) {
     return editorActions.map(action => `<button type="button" data-command="${action[0]}" title="${action[2]}">${action[1]}</button>`).join('') +
       '<span class="sep"></span>' +
       `<select class="font-select" data-command="fontName" title="Font family">${editorFonts.map(font => `<option value="${font}">${font}</option>`).join('')}</select>` +
-      '<select class="size-select" data-command="fontSize" title="Font size"><option value="1">10</option><option value="2">12</option><option value="3" selected>14</option><option value="4">16</option><option value="5">18</option><option value="6">24</option><option value="7">32</option></select>' +
+      '<select class="size-select" data-command="fontSize" title="Font size"><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="14" selected>14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option><option value="24">24</option><option value="28">28</option><option value="32">32</option><option value="36">36</option><option value="40">40</option><option value="48">48</option></select>' +
+      '<span class="sep image-toolbar-control"></span>' +
+      '<select class="image-toolbar-control" data-image-setting="width" title="Image width" aria-label="Image width"><option value="25%">25% width</option><option value="50%">50% width</option><option value="75%">75% width</option><option value="100%">Full width</option></select>' +
+      '<select class="image-toolbar-control" data-image-setting="crop" title="Image crop" aria-label="Image crop"><option value="natural">Original crop</option><option value="1 / 1">Square crop</option><option value="4 / 3">4:3 crop</option><option value="16 / 9">16:9 crop</option></select>' +
+      '<select class="image-toolbar-control" data-image-setting="align" title="Image position" aria-label="Image position"><option value="left">Align left</option><option value="center">Center</option><option value="right">Align right</option></select>' +
       '<span class="sep"></span>' +
       '<button type="button" data-command="justifyLeft" title="Align left"><i class="bi bi-text-left"></i></button><button type="button" data-command="justifyCenter" title="Align center"><i class="bi bi-text-center"></i></button><button type="button" data-command="justifyRight" title="Align right"><i class="bi bi-text-right"></i></button><button type="button" data-command="justifyFull" title="Justify"><i class="bi bi-justify"></i></button>' +
       '<span class="sep"></span>' +
@@ -151,6 +168,15 @@ export default async function init(document, window) {
   function wireEditor(toolbar, editor) {
     toolbar.innerHTML = editorToolbar();
     let savedRange = null;
+    let selectedImage = null;
+    const editorFrame = editor.closest('.ed');
+    const resizeHandle = document.createElement('button');
+    resizeHandle.type = 'button';
+    resizeHandle.className = 'image-resize-handle';
+    resizeHandle.setAttribute('aria-label', 'Resize selected image');
+    resizeHandle.title = 'Drag to resize image';
+    resizeHandle.hidden = true;
+    editorFrame.appendChild(resizeHandle);
     const saveSelection = () => {
       const selection = window.getSelection();
       if (selection?.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)) {
@@ -164,12 +190,190 @@ export default async function init(document, window) {
       selection.removeAllRanges();
       selection.addRange(savedRange);
     };
-    editor.addEventListener('mouseup', saveSelection);
-    editor.addEventListener('keyup', saveSelection);
+    const applyInlineStyle = (property, value) => {
+      restoreSelection();
+      const selection = window.getSelection();
+      if (!selection?.rangeCount) return;
+      const range = selection.getRangeAt(0);
+      if (!editor.contains(range.commonAncestorContainer)) return;
+      if (range.collapsed) {
+        const span = document.createElement('span');
+        span.style.setProperty(property, value);
+        const marker = document.createTextNode('\u200b');
+        span.appendChild(marker);
+        range.insertNode(span);
+        const caret = document.createRange();
+        caret.setStart(marker, 1);
+        caret.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(caret);
+      } else {
+        const fragment = range.extractContents();
+        const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        while (walker.nextNode()) {
+          if (walker.currentNode.nodeValue) textNodes.push(walker.currentNode);
+        }
+        textNodes.forEach(textNode => {
+          const span = document.createElement('span');
+          span.style.setProperty(property, value);
+          textNode.parentNode.replaceChild(span, textNode);
+          span.appendChild(textNode);
+        });
+        const firstNode = fragment.firstChild;
+        const lastNode = fragment.lastChild;
+        range.insertNode(fragment);
+        if (firstNode && lastNode) {
+          const formattedRange = document.createRange();
+          formattedRange.setStartBefore(firstNode);
+          formattedRange.setEndAfter(lastNode);
+          selection.removeAllRanges();
+          selection.addRange(formattedRange);
+        }
+      }
+      saveSelection();
+    };
+    const syncToolbarFromSelection = () => {
+      const selection = window.getSelection();
+      const anchor = selection?.anchorNode;
+      const element = anchor?.nodeType === 1 ? anchor : anchor?.parentElement;
+      if (!element || !editor.contains(element)) return;
+      const fontNode = element.closest('[style*="font-family"],font[face]');
+      const fontValue = fontNode?.style.fontFamily || fontNode?.getAttribute('face');
+      if (fontValue) {
+        const selectedFont = fontValue.split(',')[0].replace(/["']/g, '').trim().toLowerCase();
+        const matchingFont = Array.from(toolbar.querySelector('.font-select').options)
+          .find(option => option.value.toLowerCase() === selectedFont);
+        if (matchingFont) toolbar.querySelector('.font-select').value = matchingFont.value;
+      }
+      const sizeNode = element.closest('[style*="font-size"]');
+      const fontSize = Number.parseFloat(sizeNode?.style.fontSize || '');
+      const sizeControl = toolbar.querySelector('.size-select');
+      if (Number.isFinite(fontSize) && Array.from(sizeControl.options).some(option => Number(option.value) === fontSize)) {
+        sizeControl.value = String(fontSize);
+      }
+    };
+    const saveSelectionAndSyncToolbar = () => {
+      saveSelection();
+      syncToolbarFromSelection();
+    };
+    const updateImageControlValues = image => {
+      const widthControl = toolbar.querySelector('[data-image-setting="width"]');
+      const cropControl = toolbar.querySelector('[data-image-setting="crop"]');
+      const alignControl = toolbar.querySelector('[data-image-setting="align"]');
+      widthControl.querySelector('[data-custom-width]')?.remove();
+      const bounds = image.getBoundingClientRect();
+      const containerWidth = image.parentElement?.getBoundingClientRect().width || editor.clientWidth;
+      const width = image.style.width || `${Math.round((bounds.width / containerWidth) * 100)}%`;
+      let widthOption = Array.from(widthControl.options).find(option => option.value === width);
+      if (!widthOption) {
+        widthOption = document.createElement('option');
+        widthOption.value = width;
+        widthOption.textContent = width.endsWith('%') ? `${width} width` : 'Custom width';
+        widthOption.dataset.customWidth = 'true';
+        widthControl.appendChild(widthOption);
+      }
+      widthControl.value = width;
+      const crop = image.style.aspectRatio || 'natural';
+      cropControl.value = Array.from(cropControl.options).some(option => option.value === crop)
+        ? crop
+        : 'natural';
+      alignControl.value = image.style.marginLeft === 'auto'
+        ? (image.style.marginRight === 'auto' ? 'center' : 'right')
+        : 'left';
+    };
+    const positionResizeHandle = () => {
+      if (!selectedImage || !editorFrame.contains(selectedImage)) {
+        resizeHandle.hidden = true;
+        return;
+      }
+      resizeHandle.hidden = false;
+      const imageBounds = selectedImage.getBoundingClientRect();
+      const frameBounds = editorFrame.getBoundingClientRect();
+      resizeHandle.style.left = `${imageBounds.right - frameBounds.left - 7}px`;
+      resizeHandle.style.top = `${imageBounds.bottom - frameBounds.top - 7}px`;
+    };
+    const clearSelectedImage = () => {
+      selectedImage?.classList.remove('editor-image-selected');
+      selectedImage = null;
+      toolbar.classList.remove('has-selected-image');
+      resizeHandle.hidden = true;
+    };
+    const setSelectedImage = image => {
+      clearSelectedImage();
+      selectedImage = image;
+      selectedImage.classList.add('editor-image-selected');
+      toolbar.classList.add('has-selected-image');
+      updateImageControlValues(selectedImage);
+      positionResizeHandle();
+    };
+    resizeHandle.addEventListener('pointerdown', event => {
+      if (!selectedImage) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const image = selectedImage;
+      const startX = event.clientX;
+      const startWidth = image.getBoundingClientRect().width;
+      const containerWidth = image.parentElement?.getBoundingClientRect().width || editor.clientWidth;
+      const updateWidth = moveEvent => {
+        const width = Math.max(48, Math.min(containerWidth, startWidth + moveEvent.clientX - startX));
+        image.style.width = `${Math.round((width / containerWidth) * 100)}%`;
+        image.style.maxWidth = '100%';
+        image.style.height = 'auto';
+        updateImageControlValues(image);
+        positionResizeHandle();
+      };
+      const finishResize = () => {
+        window.removeEventListener('pointermove', updateWidth);
+        window.removeEventListener('pointerup', finishResize);
+        window.removeEventListener('pointercancel', finishResize);
+      };
+      window.addEventListener('pointermove', updateWidth);
+      window.addEventListener('pointerup', finishResize, { once: true });
+      window.addEventListener('pointercancel', finishResize, { once: true });
+    });
+    editor.addEventListener('click', event => {
+      const image = event.target.closest('img');
+      if (image && editor.contains(image)) setSelectedImage(image);
+      else clearSelectedImage();
+    });
+    editor.addEventListener('input', positionResizeHandle);
+    editorFrame.addEventListener('scroll', positionResizeHandle);
+    window.addEventListener('scroll', positionResizeHandle, true);
+    window.addEventListener('resize', positionResizeHandle);
+    editor.addEventListener('mouseup', saveSelectionAndSyncToolbar);
+    editor.addEventListener('keyup', saveSelectionAndSyncToolbar);
     toolbar.querySelectorAll('[data-command]').forEach(control => control.addEventListener('mousedown', event => {
-      if (control.type === 'color') saveSelection();
+      if (control.tagName === 'SELECT' || control.type === 'color') saveSelection();
       else event.preventDefault();
     }));
+    toolbar.querySelectorAll('[data-image-setting]').forEach(control => {
+      control.addEventListener('mousedown', saveSelection);
+      control.addEventListener('change', () => {
+        if (!selectedImage) return;
+        if (control.dataset.imageSetting === 'width') {
+          selectedImage.style.width = control.value;
+          selectedImage.style.maxWidth = '100%';
+          selectedImage.style.height = 'auto';
+        } else if (control.dataset.imageSetting === 'crop') {
+          if (control.value === 'natural') {
+            selectedImage.style.removeProperty('aspect-ratio');
+            selectedImage.style.removeProperty('object-fit');
+            selectedImage.style.height = 'auto';
+          } else {
+            selectedImage.style.aspectRatio = control.value;
+            selectedImage.style.objectFit = 'cover';
+            selectedImage.style.height = 'auto';
+          }
+        } else if (control.dataset.imageSetting === 'align') {
+          selectedImage.style.display = 'block';
+          selectedImage.style.marginTop = '10px';
+          selectedImage.style.marginBottom = '10px';
+          selectedImage.style.marginLeft = control.value === 'center' || control.value === 'right' ? 'auto' : '0';
+          selectedImage.style.marginRight = control.value === 'center' ? 'auto' : '0';
+        }
+      });
+    });
     const tableButton = toolbar.querySelector('[data-table-command]');
     const tablePanel = document.createElement('div');
     tablePanel.className = 'editor-table-menu';
@@ -207,11 +411,16 @@ export default async function init(document, window) {
     toolbar.addEventListener('change', event => {
       const control = event.target.closest('[data-command]');
       if (!control) return;
-      if (control.type === 'color') restoreSelection();
-      else editor.focus();
-      if (control.dataset.command === 'fontName') loadEditorFont(control.value);
-      document.execCommand(control.dataset.command, false, control.value);
-      saveSelection();
+      if (control.type === 'color') {
+        restoreSelection();
+        document.execCommand(control.dataset.command, false, control.value);
+        saveSelection();
+      } else if (control.dataset.command === 'fontName') {
+        loadEditorFont(control.value);
+        applyInlineStyle('font-family', control.value);
+      } else if (control.dataset.command === 'fontSize') {
+        applyInlineStyle('font-size', `${control.value}px`);
+      }
     });
   }
   document.querySelectorAll('[data-tb]').forEach(toolbar => wireEditor(toolbar, toolbar.parentElement.querySelector('.body')));
@@ -254,7 +463,7 @@ export default async function init(document, window) {
           selection?.addRange(range);
         }
         const alt = escapeHtml(file.name);
-        document.execCommand('insertHTML', false, `<img src="${reader.result}" alt="${alt}" class="question-content-image">`);
+        document.execCommand('insertHTML', false, `<img src="${reader.result}" alt="${alt}" class="question-content-image" draggable="true" style="display:block;width:100%;max-width:100%;height:auto;margin:10px 0">`);
         saveEditorRange();
       });
       reader.addEventListener('error', () => showAdminToast('The selected image could not be read.'));
@@ -334,6 +543,11 @@ export default async function init(document, window) {
         String(existingQuestion.text || '').replace(/\s+\(Copy: [\s\S]*\)$/, '');
     }
     document.querySelector('.edit-question-card .body.e').innerHTML = existingQuestion.explanationHtml || '';
+    document.querySelectorAll('.rich-body img').forEach(image => {
+      image.classList.add('question-content-image');
+      image.setAttribute('draggable', 'true');
+    });
+    document.querySelectorAll('.rich-body').forEach(loadEditorFonts);
     (existingQuestion.options || []).forEach((option, index) => { options[index] = option; });
     correctOption = Number.isInteger(existingQuestion.answer) ? existingQuestion.answer : null;
     const status = document.getElementById('question-status');
@@ -353,14 +567,32 @@ export default async function init(document, window) {
     return String(question.questionHtml || '').replace(/\s+/g, '').trim();
   }
 
+  function serializeEditorHtml(editor) {
+    const copy = document.createElement('div');
+    copy.innerHTML = editor?.innerHTML || '';
+    copy.querySelectorAll('.editor-image-selected').forEach(image => image.classList.remove('editor-image-selected'));
+    const sourceImages = editor?.querySelectorAll('img') || [];
+    copy.querySelectorAll('img').forEach((image, index) => {
+      const renderedWidth = Math.round(sourceImages[index]?.getBoundingClientRect().width || 0);
+      if (renderedWidth > 0) image.setAttribute('data-display-width', String(renderedWidth));
+    });
+    const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode);
+    textNodes.forEach(node => {
+      node.nodeValue = node.nodeValue.replace(/\u200b/g, '');
+    });
+    return copy.innerHTML.trim();
+  }
+
   async function saveQuestion(status) {
     const currentSubject = subjectSelect.value;
     const currentTopic = topic || (hasQuestionContext ? '' : topicSelect.value || '');
     const currentProduct = productSelect.value;
     const questionEditor = document.querySelector('.edit-question-card .body');
-    const questionHtml = questionEditor?.innerHTML.trim() || '';
-    const text = questionEditor?.textContent.trim() || (questionHtml ? 'Image-based question' : '');
-    const explanationHtml = document.querySelector('.edit-question-card .body.e')?.innerHTML.trim() || '';
+    const questionHtml = serializeEditorHtml(questionEditor);
+    const text = questionEditor?.textContent.replace(/\u200b/g, '').trim() || (questionHtml ? 'Image-based question' : '');
+    const explanationHtml = serializeEditorHtml(document.querySelector('.edit-question-card .body.e'));
     const savedOptions = options.map(option => option.trim());
     const tagsInput = document.getElementById('question-tags');
     const tags = [];

@@ -48,7 +48,7 @@ function AddQuestionPage() {
             </div>
             <button className="back" id="back-to-question-bank" type="button">
               <i className="bi bi-arrow-left"></i>
-              Back to Question Bank
+              Back to Question List
             </button>
           </div>
           <div className="cols">

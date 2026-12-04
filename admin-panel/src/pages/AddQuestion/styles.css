@@ -46,7 +46,9 @@
 .pg-add-question h3{font-size:15px;font-weight:600;color:var(--navy);display:flex;align-items:center;gap:14px;margin-bottom:12px}
 .pg-add-question h3 i{font-size:19px}
 .pg-add-question .sec{display:grid;grid-template-columns:1fr 212px;gap:18px;margin-bottom:12px}
-.pg-add-question .ed{border:1px solid var(--bd);border-radius:3px;overflow:hidden;background:#fff}
+.pg-add-question .ed{position:relative;border:1px solid var(--bd);border-radius:3px;overflow:hidden;background:#fff}
+.pg-add-question .ed .image-resize-handle{position:absolute;z-index:2;width:14px;height:14px;padding:0;border:2px solid #fff;border-radius:50%;background:#2389ff;box-shadow:0 0 0 1px #1769d2;cursor:nwse-resize;touch-action:none}
+.pg-add-question .ed .image-resize-handle[hidden]{display:none}
 .pg-add-question .tb{display:flex;align-items:center;gap:5px;min-height:38px;padding:4px 8px;flex-wrap:wrap;background:#f1f8fc;border-bottom:1px solid var(--line);font-size:13px;color:var(--navy)}
 .pg-add-question .tb button, .pg-add-question .tb select{height:27px;border:0;border-radius:3px;background:transparent;color:var(--navy);font:500 11px Poppins;cursor:pointer}
 .pg-add-question .tb button{min-width:27px;padding:0 6px}
@@ -55,6 +57,11 @@
 .pg-add-question .tb select{padding:0 4px;outline:none}
 .pg-add-question .tb .font-select{width:108px}
 .pg-add-question .tb .size-select{width:52px}
+.pg-add-question .tb .image-toolbar-control{display:none}
+.pg-add-question .tb.has-selected-image .image-toolbar-control{display:inline-block}
+.pg-add-question .tb .image-toolbar-control[data-image-setting="width"]{width:92px}
+.pg-add-question .tb .image-toolbar-control[data-image-setting="crop"]{width:92px}
+.pg-add-question .tb .image-toolbar-control[data-image-setting="align"]{width:86px}
 .pg-add-question .tb .color-control{width:28px;padding:2px}
 .pg-add-question .tb .color-control input{width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer}
 .pg-add-question .tb .editor-table-menu{display:flex;align-items:end;gap:8px;width:100%;padding:8px;border:1px solid #d5deed;border-radius:6px;background:#fff}
@@ -84,6 +91,7 @@
 .pg-add-question .body table.editor-table-minimal th,.pg-add-question .body table.editor-table-minimal td{border:0;border-bottom:1px solid #cbd5e1}
 .pg-add-question .body table.editor-table-minimal th{background:#f8fafc;color:#0f1f47;font-weight:600}
 .pg-add-question .body .question-content-image{display:block;max-width:100%;height:auto;margin:10px 0;border-radius:6px}
+.pg-add-question .body .question-content-image.editor-image-selected{outline:2px solid #2389ff;outline-offset:3px}
 .pg-add-question .att{border:1px dashed #5cc4e0;border-radius:6px;background:#f2fbfd;padding:10px 10px 8px}
 .pg-add-question .att h5{display:flex;gap:10px;align-items:center;font-size:9.5px;font-weight:600;color:var(--navy);margin-bottom:10px}
 .pg-add-question .att h5 i{font-size:17px}
