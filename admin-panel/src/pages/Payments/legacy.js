@@ -1,8 +1,15 @@
 // Behaviour carried over unchanged from the original HTML page.
 // Runs once after the JSX markup mounts; `document`, `window`, `parent` and timers are
 // scoped shims provided by useLegacyScript (see src/legacy/useLegacyScript.js).
-import { deleteAdminFeePlan, loadAdminFeePlans, saveAdminFeePlan } from '../../services/feePlanApi';
-import { loadAdminCatalog } from '../../services/questionBankApi';
+import {
+  createAdminProductAccessGrants,
+  deleteAdminFeePlan,
+  loadAdminFeePlans,
+  loadAdminProductAccessGrants,
+  saveAdminFeePlan,
+  updateAdminProductAccessGrants,
+} from '../../services/feePlanApi';
+import { loadAdminAppUsers, loadAdminCatalog } from '../../services/questionBankApi';
 import { requestAdminConfirmation } from '../../services/adminConfirmation';
 
 export default function init(document, window, parent, setTimeout, setInterval) {
@@ -15,19 +22,13 @@ const DAY_MS = 86400000;
     ];
     const products = [
       { id: "pdf-library", name: "PDF", validity: 365, activation: "After payment verification", status: "Active" },
-      { id: "image-based-test", name: "Image Based", validity: 365, activation: "After payment verification", status: "Active" },
+      { id: "image-based-test", name: "Image Bank", validity: 365, activation: "After payment verification", status: "Active" },
       { id: "video-library", name: "Video", validity: 365, activation: "After payment verification", status: "Active" }
     ];
     const plans = [];
     let plansLoaded = false;
     let plansLoadError = "";
-    const students = [
-      { id: "STU-001", name: "Neha Gupta", email: "neha.gupta@gmail.com" },
-      { id: "STU-002", name: "Karan Mehta", email: "karan.mehta@yahoo.com" },
-      { id: "STU-003", name: "Riya Nair", email: "riya.nair@gmail.com" },
-      { id: "STU-004", name: "Vikram Reddy", email: "vikram.reddy@gmail.com" },
-      { id: "STU-005", name: "Pooja Sharma", email: "pooja.sharma@gmail.com" }
-    ];
+    let students = [];
     const now = new Date();
     const daysAgo = days => {
       const date = new Date();
@@ -61,6 +62,9 @@ const DAY_MS = 86400000;
       { id: "ENT-1005", student: "Pooja Sharma", studentId: "STU-005", product: "Q Bank (19 Subjects)", productId: "q-bank-19", planName: "PLAN A", subjects, activation: "After payment verification", validity: 365, start: daysAgo(5), status: "Active", expiryReminders: true },
       { id: "ENT-1006", student: "Pooja Sharma", studentId: "STU-005", product: "Grand Test", productId: "grand-test", planName: "PLAN A", activation: "After payment verification", validity: 365, start: daysAgo(5), status: "Active", expiryReminders: true }
     ];
+    const accessGrants = [];
+    let accessGrantsLoaded = false;
+    let accessGrantsLoadError = "";
     const coupons = [
       { code: "PDF10", discount: 10, product: "PDF", expiry: daysAgo(-30), redemptions: 128, status: "Published" },
       { code: "IMAGE5", discount: 5, product: "Image Based", expiry: daysAgo(-15), redemptions: 76, status: "Published" },
@@ -75,6 +79,7 @@ const DAY_MS = 86400000;
     let selectedPlanSubjects = {};
     let selectedPlanTests = {};
     let selectedTransactionId = null;
+    let editingAccessUserId = null;
     let transactionPage = 1;
     let toastTimer;
 
@@ -84,7 +89,12 @@ const DAY_MS = 86400000;
     function initials(name) { return name.trim().split(/\s+/).slice(0, 2).map(part => part[0] || "").join("").toUpperCase(); }
     function formatDate(value) {
       if (!value) return "—";
-      return new Date(`${String(value).slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+      const date = new Date(`${String(value).slice(0, 10)}T12:00:00`);
+      return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    }
+    function toDateInputValue(value) {
+      const date = String(value || "").slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : daysAgo(0);
     }
     function formatDateTime(value) {
       const date = new Date(value);
@@ -159,6 +169,9 @@ const DAY_MS = 86400000;
       }
       products.splice(0, products.length, ...products.filter(product => !product.fromQuestionBank));
       const knownProductIds = new Set(products.map(product => product.id));
+      const subjectNamesById = new Map(questionBankSubjects
+        .filter(subject => subject && typeof subject.id === "string" && typeof subject.name === "string")
+        .map(subject => [String(subject.id), subject.name]));
       questionBankProducts.forEach(questionBankProduct => {
         if (!questionBankProduct || typeof questionBankProduct.id !== "string" || typeof questionBankProduct.name !== "string") {
           console.warn("Skipping an invalid Question Bank product in payment access.");
@@ -174,7 +187,11 @@ const DAY_MS = 86400000;
           .map(subject => subject.name))];
         const productTests = questionBankTests
           .filter(test => test?.productId === questionBankProduct.id && typeof test.id === "string" && typeof test.title === "string")
-          .map(test => ({ id: test.id, title: test.title }));
+          .map(test => ({
+            id: test.id,
+            title: test.title,
+            subjectName: subjectNamesById.get(String(test.subjectId)) || "",
+          }));
         products.push({
           id: questionBankProduct.id,
           name: questionBankProduct.name,
@@ -199,8 +216,8 @@ const DAY_MS = 86400000;
       document.querySelectorAll(".modal-backdrop.is-open").forEach(modal => modal.classList.remove("is-open"));
       document.body.style.overflow = "";
     }
-    function getProduct(productId) { return products.find(product => product.id === productId); }
-    function getPlan(planId) { return plans.find(plan => plan.id === planId); }
+    function getProduct(productId) { return products.find(product => String(product.id) === String(productId)); }
+    function getPlan(planId) { return plans.find(plan => String(plan.id) === String(planId)); }
     async function reloadFeePlans() {
       plansLoadError = "";
       const savedPlans = await loadAdminFeePlans(window);
@@ -227,7 +244,7 @@ const DAY_MS = 86400000;
       document.querySelectorAll("[data-tab]").forEach(button => button.setAttribute("aria-selected", String(button.dataset.tab === tab)));
       document.querySelectorAll(".tab-panel").forEach(panel => { panel.hidden = panel.id !== `panel-${tab}`; });
       if (tab === "transactions") renderTransactions();
-      if (tab === "access") renderAccessTable();
+      if (tab === "access") reloadAccessGrants();
       if (tab === "discounts") renderCoupons();
     }
 
@@ -262,35 +279,92 @@ const DAY_MS = 86400000;
       }).join("") : `<tr class="empty-row"><td colspan="8">${plansLoaded ? (plansLoadError ? escapeHtml(plansLoadError) : "No fee plans match your search.") : "Loading fee plans…"}</td></tr>`;
     }
 
-    function renderAccessSummary() {
-      document.getElementById("access-summary-rows").innerHTML = products.map(product => `
-        <tr><td><div class="access-product"><span class="product-icon">${productIcon(product)}</span>${escapeHtml(product.name)}${product.fromQuestionBank ? '<small class="product-subject-note">Question Bank product</small>' : ""}</div></td>
-          <td>${escapeHtml(product.activation === "After payment verification" ? "Immediate after verification" : product.activation)}</td><td>${product.validity} days</td><td>Enabled</td>
-          <td><span class="status-pill ${statusClass(product.status)}">${escapeHtml(product.status)}</span></td>
-          <td><button class="round-action" type="button" data-action="access-product-details" data-id="${product.id}" aria-label="View ${escapeHtml(product.name)} access rules"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button></td></tr>`).join("");
-    }
-
     function entitlementExpiry(entitlement) {
       if (!entitlement.start) return "";
       const date = new Date(`${entitlement.start}T12:00:00`);
       date.setDate(date.getDate() + Number(entitlement.validity));
       return date.toISOString().slice(0, 10);
     }
+
     function renderAccessTable() {
       const queries = [document.getElementById("access-search").value, document.getElementById("global-search").value].map(value => value.trim().toLowerCase()).filter(Boolean);
       const status = document.getElementById("access-status-filter").value;
-      const rows = entitlements.filter(item => {
-        const searchable = `${item.student} ${item.product} ${item.planName || ""} ${item.studentId}`.toLowerCase();
-        return queries.every(query => searchable.includes(query)) && (!status || item.status === status);
+      const groupsByUser = new Map();
+      accessGrants.forEach(item => {
+        const group = groupsByUser.get(item.studentId) || {
+          userId: item.studentId,
+          student: item.student,
+          mobile: item.mobile,
+          grants: [],
+        };
+        group.grants.push(item);
+        groupsByUser.set(item.studentId, group);
       });
-      document.getElementById("access-rows").innerHTML = rows.length ? rows.map(item => `
-        <tr><td><span class="transaction-name">${escapeHtml(item.student)}</span><small style="display:block;margin-top:3px;color:#8299ae;font-size:8px">${escapeHtml(item.studentId)}</small></td>
-          <td>${escapeHtml(item.product)}${item.planName ? `<small class="product-subject-note">Plan: ${escapeHtml(item.planName)}</small>` : ""}${item.subjects?.length ? `<small class="product-subject-note">${item.subjects.map(escapeHtml).join(", ")}</small>` : ""}${item.tests?.length ? `<small class="product-subject-note">Tests: ${item.tests.map(escapeHtml).join(", ")}</small>` : ""}</td><td>${escapeHtml(item.activation)}</td><td>${item.validity} days</td><td>${formatDate(entitlementExpiry(item))}</td>
-          <td><span class="status-pill ${statusClass(item.status)}">${escapeHtml(item.status)}</span></td>
-          <td><div class="access-menu"><button class="round-action" type="button" data-action="entitlement-menu" data-id="${item.id}" aria-label="Manage entitlement for ${escapeHtml(item.student)}" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button><div class="more-menu" data-entitlement-menu="${item.id}" hidden>
-            <button type="button" data-action="extend-entitlement" data-id="${item.id}">Extend 30 days</button>
-            <button type="button" data-action="revoke-entitlement" data-id="${item.id}">${item.status === "Revoked" ? "Reactivate" : "Revoke access"}</button>
-          </div></div></td></tr>`).join("") : '<tr class="empty-row"><td colspan="7">No product entitlements match these filters.</td></tr>';
+      function statusForGroup(group) {
+        return group.grants.some(item => item.status === "Active") ? "Active" : "Inactive";
+      }
+      const rows = Array.from(groupsByUser.values()).filter(group => {
+        const productsText = group.grants
+          .filter(item => item.status !== "Revoked")
+          .map(item => item.product)
+          .join(" ");
+        const searchable = `${group.student} ${group.mobile} ${productsText}`.toLowerCase();
+        return queries.every(query => searchable.includes(query)) &&
+          (!status || statusForGroup(group) === status);
+      });
+      const emptyMessage = !accessGrantsLoaded
+        ? "Loading access grants…"
+        : accessGrantsLoadError
+          ? accessGrantsLoadError
+          : "No product access grants match these filters.";
+      function dateGrantForGroup(group) {
+        return group.grants.find(item => item.status === "Active")
+          || group.grants.find(item => item.status !== "Revoked")
+          || group.grants[0];
+      }
+      document.getElementById("access-rows").innerHTML = rows.length ? rows.map(group => {
+        const editableGrants = group.grants.filter(item => item.status !== "Revoked");
+        const products = [...new Set(editableGrants.map(item => item.product))];
+        const status = statusForGroup(group);
+        const dateGrant = dateGrantForGroup(group);
+        return `
+        <tr><td><span class="transaction-name">${escapeHtml(group.student)}</span><small class="product-subject-note">${escapeHtml(group.mobile || "No mobile number")}</small></td>
+          <td>${products.length ? escapeHtml(products.join(", ")) : "—"}</td>
+          <td>${formatDate(dateGrant.start)}</td>
+          <td>${escapeHtml(`${dateGrant.validity} days`)}</td>
+          <td>${formatDate(dateGrant.validUntil)}</td>
+          <td><span class="status-pill ${statusClass(status)}">${escapeHtml(status)}</span></td>
+          <td>${editableGrants.length ? `<button class="access-edit-button" type="button" data-action="edit-entitlement" data-user-id="${escapeHtml(group.userId)}">Edit</button>` : "—"}</td></tr>`;
+      }).join("") : `<tr class="empty-row"><td colspan="7">${escapeHtml(emptyMessage)}</td></tr>`;
+    }
+
+    async function reloadAccessGrants() {
+      accessGrantsLoaded = false;
+      accessGrantsLoadError = "";
+      renderAccessTable();
+      try {
+        const grants = await loadAdminProductAccessGrants(window);
+        accessGrants.splice(0, accessGrants.length, ...grants.map(grant => ({
+          id: grant.id,
+          studentId: grant.userId,
+          student: grant.studentName,
+          mobile: grant.mobile,
+          product: grant.productName,
+          productId: grant.productId,
+          subjects: grant.subjectNames,
+          testIds: grant.testIds,
+          tests: grant.tests,
+          start: grant.startsAt,
+          validUntil: grant.validUntil,
+          validity: grant.validityDays,
+          status: grant.status,
+        })));
+        accessGrantsLoaded = true;
+      } catch (error) {
+        console.error("Could not load product access grants.", error);
+        accessGrantsLoadError = error.message;
+      }
+      renderAccessTable();
     }
 
     function inDateRange(transaction) {
@@ -392,38 +466,196 @@ const DAY_MS = 86400000;
     function setSelectOptions(select, options, placeholder) {
       select.innerHTML = `<option value="">${escapeHtml(placeholder)}</option>` + options.map(option => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`).join("");
     }
+    function closeFeeMenus() {
+      document.querySelectorAll("[data-fee-menu]").forEach(menu => {
+        menu.hidden = true;
+        menu.style.left = "";
+        menu.style.top = "";
+      });
+      document.querySelectorAll('[data-action="more-fee"]').forEach(button => button.setAttribute("aria-expanded", "false"));
+    }
+    function positionFeeMenu(menu, button) {
+      const buttonRect = button.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const left = Math.max(8, Math.min(buttonRect.right - menuRect.width, viewportWidth - menuRect.width - 8));
+      const belowTop = buttonRect.bottom + 4;
+      const top = belowTop + menuRect.height <= viewportHeight - 8
+        ? belowTop
+        : Math.max(8, buttonRect.top - menuRect.height - 4);
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+    }
     function renderAccessProductOptions() {
       document.getElementById("access-product-options").innerHTML = products.map(product => `
         <div class="product-choice">
           <label><input type="checkbox" name="accessProducts" value="${escapeHtml(product.id)}" ${product.status === "Inactive" ? "disabled" : ""}> ${escapeHtml(product.name)}${product.accessType ? ` · ${escapeHtml(product.accessType)}` : ""}${product.status !== "Active" ? ` · ${escapeHtml(product.status)}` : ""}${product.fromQuestionBank ? " · Question Bank" : ""}</label>
-          ${product.subjects ? `<details class="subject-dropdown"><summary>Choose subjects (${product.subjects.length})</summary><div class="subject-options">${product.subjects.map((subject, index) => `
-            <label class="subject-choice"><input type="checkbox" name="accessSubjects-${escapeHtml(product.id)}" value="${escapeHtml(subject)}" id="access-subject-${escapeHtml(product.id)}-${index}"> ${escapeHtml(subject)}</label>`).join("")}</div></details>` : ""}
+          ${product.tests?.length ? `<details class="subject-dropdown"><summary>Assessments</summary><div class="subject-options">${product.tests.map((test, index) => `
+            <label class="subject-choice"><input type="checkbox" name="accessTests" data-product-id="${escapeHtml(product.id)}" value="${escapeHtml(test.id)}" id="access-test-${escapeHtml(product.id)}-${index}"> ${escapeHtml(test.title)}</label>`).join("")}</div></details>` : ""}
         </div>`).join("");
     }
     function renderAccessPlanOptions() {
-      document.getElementById("access-plan-options").innerHTML = plans.length ? plans.map(plan => {
+      const availablePlans = plans.filter(plan =>
+        String(plan.name).trim().toUpperCase() !== "IBT" ||
+        plan.productIds.includes("image-based-test")
+      );
+      document.getElementById("access-plan-options").innerHTML = availablePlans.length ? availablePlans.map(plan => {
         const included = plan.productIds.map(id => getProduct(id)?.name).filter(Boolean);
+        const planLabel = String(plan.name).trim().toUpperCase() === "IBT"
+          ? included.join(" + ")
+          : plan.name;
         const description = included.length ? included.map(product => {
           const details = [];
           if (product.subjects) details.push(`${planSubjectsFor(plan, product.id).length}/${product.subjects.length} subjects`);
           if (product.fromQuestionBank) details.push(`${planTestsFor(plan, product.id).length}/${product.tests.length} tests`);
           return details.length ? `${product.name} (${details.join(", ")})` : product.name;
         }).join(", ") : "No products added yet";
-        return `<div class="product-choice"><label><input type="checkbox" name="accessPlans" value="${escapeHtml(plan.id)}" ${included.length ? "" : "disabled"}> ${escapeHtml(plan.name)}${plan.status === "Draft" ? " · Draft" : ""}</label><span class="form-hint">${escapeHtml(description)}</span></div>`;
-      }).join("") : '<span class="plan-product-empty">No plans created yet.</span>';
+        return `<div class="product-choice"><label><input type="checkbox" name="accessPlans" value="${escapeHtml(plan.id)}" ${included.length ? "" : "disabled"}> ${escapeHtml(planLabel)}${plan.status === "Draft" ? " · Draft" : ""}</label><span class="form-hint">${escapeHtml(description)}</span></div>`;
+      }).join("") : `<span class="plan-product-empty">${plans.length ? "No other saved plans available." : "No plans created yet."}</span>`;
     }
-    function openAccessModal() {
-      syncQuestionBankProducts();
-      setSelectOptions(document.getElementById("access-student"), students.map(student => ({ value: student.id, label: `${student.name} · ${student.id}` })), "Choose a student");
+    function renderAccessStudentOptions() {
+      const container = document.getElementById("access-student-options");
+      container.innerHTML = students.length ? students.map(student => {
+        const dialCode = String(student.dialCode || "").replace(/\D/g, "");
+        const phone = String(student.phone || "").replace(/\D/g, "");
+        const mobile = `${dialCode ? `+${dialCode} ` : ""}${phone || "Not provided"}`;
+        return `<div class="product-choice"><label><input type="checkbox" name="accessStudents" value="${escapeHtml(String(student.id))}"> ${escapeHtml(String(student.name || "Name not provided").trim())} · ${escapeHtml(mobile)}</label></div>`;
+      }).join("") : '<span class="plan-product-empty">No App users found.</span>';
+    }
+    function populateAccessEdit(userId) {
+      const userGrants = accessGrants.filter(grant =>
+        grant.studentId === userId && grant.status !== "Revoked"
+      );
+      if (!userGrants.length) {
+        showToast("No editable access grants were found for this student.");
+        return false;
+      }
+
+      const selectedStudent = students.find(student => String(student.id) === userId);
+      if (!selectedStudent) {
+        showToast("The selected App user could not be loaded.");
+        return false;
+      }
+      document.querySelectorAll('#access-student-options input[name="accessStudents"]').forEach(input => {
+        input.checked = input.value === userId;
+        input.disabled = input.value !== userId;
+      });
+      document.getElementById("access-students-summary").textContent =
+        `${selectedStudent.name || "Student"} selected`;
+
+      const grantsByProduct = new Map();
+      userGrants.forEach(grant => {
+        if (!grantsByProduct.has(String(grant.productId))) {
+          grantsByProduct.set(String(grant.productId), grant);
+        }
+      });
+      const missingProduct = [...grantsByProduct.keys()].find(productId => !getProduct(productId));
+      if (missingProduct) {
+        showToast("Some current access products are no longer in the catalog. Refresh the catalog before editing this student.");
+        return false;
+      }
+      document.querySelectorAll('#access-product-options input[name="accessProducts"]').forEach(input => {
+        const grant = grantsByProduct.get(input.value);
+        if (!grant) return;
+        input.disabled = false;
+        input.checked = true;
+        const product = getProduct(input.value);
+        const productChoice = input.closest(".product-choice");
+        productChoice.querySelectorAll("details").forEach(details => { details.open = true; });
+        if (product?.tests?.length) {
+          const grantedTestIds = new Set(grant.testIds === null
+            ? product.tests.map(test => String(test.id))
+            : (grant.testIds || []).map(String));
+          const subjectNames = Array.isArray(grant.subjects) ? grant.subjects : null;
+          const testIds = product.tests
+            .filter(test => grantedTestIds.has(String(test.id)) &&
+              (subjectNames === null || subjectNames.includes(test.subjectName)))
+            .map(test => String(test.id));
+          productChoice.querySelectorAll('input[name="accessTests"]')
+            .forEach(test => {
+              if (test.dataset.productId === input.value) test.checked = testIds.includes(test.value);
+            });
+        }
+      });
+
+      const dateGrant = userGrants[0];
+      document.getElementById("access-start").value = toDateInputValue(dateGrant.start);
+      document.getElementById("access-validity").value = String(dateGrant.validity);
+      document.getElementById("access-products-dropdown").open = true;
+      document.getElementById("access-products-summary").textContent =
+        `${grantsByProduct.size} product${grantsByProduct.size === 1 ? "" : "s"} selected`;
+      return true;
+    }
+
+    async function openAccessModal(userId = null) {
+      editingAccessUserId = userId;
       document.getElementById("access-form").reset();
-      renderAccessProductOptions();
-      renderAccessPlanOptions();
+      document.getElementById("access-submit-button").disabled = true;
+      document.getElementById("access-modal-title").textContent =
+        editingAccessUserId ? "Edit Course Product Access" : "Grant Course Product Access";
+      document.getElementById("access-modal-description").textContent = editingAccessUserId
+        ? "Update this student's product access. Uncheck products or assessments to remove that access."
+        : "Choose a complete plan or select any number of individual products. Question Bank products are available here automatically.";
+      document.getElementById("access-submit-button").textContent =
+        editingAccessUserId ? "Save Changes" : "Grant Access";
+      document.getElementById("access-plans-dropdown").closest(".form-field").hidden = Boolean(editingAccessUserId);
+      document.getElementById("access-students-dropdown").open = false;
+      document.getElementById("access-students-summary").textContent = "Choose students";
+      document.getElementById("access-student-options").textContent = "Loading App users…";
+      document.getElementById("access-plans-dropdown").open = false;
+      document.getElementById("access-products-dropdown").open = false;
+      document.getElementById("access-plans-summary").textContent = "Choose complete plans";
+      document.getElementById("access-products-summary").textContent = "Choose individual products (optional)";
+      document.getElementById("access-plan-options").textContent = "Loading plans and products…";
+      document.getElementById("access-product-options").textContent = "Loading products…";
       document.getElementById("access-start").value = daysAgo(0);
       document.getElementById("access-validity").value = "365";
       document.getElementById("access-modal").classList.add("is-open");
       document.body.style.overflow = "hidden";
-      document.getElementById("access-student").focus();
+      document.getElementById("access-students-dropdown").querySelector("summary").focus();
+      const productLoad = refreshQuestionBankProducts()
+        .then(() => null)
+        .catch(error => error);
+      try {
+        students = await loadAdminAppUsers(window);
+        renderAccessStudentOptions();
+      } catch (error) {
+        students = [];
+        document.getElementById("access-student-options").textContent = "Unable to load App users";
+        console.error("Could not load App users for product access.", error);
+        showToast(`Could not load App users: ${error.message}`);
+      }
+      const productError = await productLoad;
+      if (productError) {
+        console.error("Could not load Question Bank products for product access.", productError);
+        renderAccessProductOptions();
+        document.getElementById("access-plan-options").textContent =
+          "Unable to load product details for plans. Close and reopen this dialog to retry.";
+        showToast(`Could not load Question Bank products: ${productError.message}`);
+      } else {
+        renderAccessProductOptions();
+        renderAccessPlanOptions();
+        if (!editingAccessUserId || populateAccessEdit(editingAccessUserId)) {
+          document.getElementById("access-submit-button").disabled = false;
+        }
+      }
     }
+    document.getElementById("access-form").addEventListener("change", event => {
+      if (!event.target.matches('input[name="accessStudents"], input[name="accessPlans"], input[name="accessProducts"]')) return;
+      const selectedStudentCount = document.querySelectorAll('#access-student-options input[name="accessStudents"]:checked').length;
+      const selectedPlanCount = document.querySelectorAll('#access-plan-options input[name="accessPlans"]:checked').length;
+      const selectedProductCount = document.querySelectorAll('#access-product-options input[name="accessProducts"]:checked').length;
+      document.getElementById("access-students-summary").textContent = selectedStudentCount
+        ? `${selectedStudentCount} student${selectedStudentCount === 1 ? "" : "s"} selected`
+        : "Choose students";
+      document.getElementById("access-plans-summary").textContent = selectedPlanCount
+        ? `${selectedPlanCount} plan${selectedPlanCount === 1 ? "" : "s"} selected`
+        : "Choose complete plans";
+      document.getElementById("access-products-summary").textContent = selectedProductCount
+        ? `${selectedProductCount} product${selectedProductCount === 1 ? "" : "s"} selected`
+        : "Choose individual products (optional)";
+    });
     function renderPlanProductChips() {
       const container = document.getElementById("plan-product-chips");
       const selectedProducts = selectedPlanProductIds.map(id => getProduct(id)).filter(Boolean);
@@ -796,16 +1028,17 @@ const DAY_MS = 86400000;
       const plan = getPlan(button.dataset.id);
       if (!plan) return;
       if (button.dataset.action !== "more-fee") {
-        document.querySelectorAll("[data-fee-menu]").forEach(menu => { menu.hidden = true; });
-        document.querySelectorAll('[data-action="more-fee"]').forEach(trigger => trigger.setAttribute("aria-expanded", "false"));
+        closeFeeMenus();
       }
       if (button.dataset.action === "more-fee") {
         const menu = document.querySelector(`[data-fee-menu="${plan.id}"]`);
         const open = menu.hidden;
-        document.querySelectorAll("[data-fee-menu]").forEach(other => { other.hidden = true; });
-        document.querySelectorAll('[data-action="more-fee"]').forEach(trigger => trigger.setAttribute("aria-expanded", "false"));
-        menu.hidden = !open;
-        button.setAttribute("aria-expanded", String(open));
+        closeFeeMenus();
+        if (open) {
+          menu.hidden = false;
+          button.setAttribute("aria-expanded", "true");
+          positionFeeMenu(menu, button);
+        }
       } else if (button.dataset.action === "edit-fee") openFeeForm(plan);
       else if (button.dataset.action === "preview-fee") previewFeePlan(plan);
       else if (button.dataset.action === "toggle-fee") {
@@ -848,23 +1081,41 @@ const DAY_MS = 86400000;
     document.getElementById("access-search").addEventListener("input", renderAccessTable);
     document.getElementById("access-status-filter").addEventListener("change", renderAccessTable);
     document.getElementById("access-product-options").addEventListener("change", event => {
-      if (!event.target.matches('input[name="accessProducts"]')) return;
-      const subjectDetails = event.target.closest(".product-choice").querySelector("details");
-      if (subjectDetails) subjectDetails.open = event.target.checked;
+      if (event.target.matches('input[name="accessProducts"]')) {
+        event.target.closest(".product-choice").querySelectorAll("details").forEach(details => {
+          details.open = event.target.checked;
+        });
+        return;
+      }
+      if (event.target.matches('input[name="accessTests"]')) {
+        const selectedCount = event.target.closest("details").querySelectorAll('input[name="accessTests"]:checked').length;
+        event.target.closest("details").querySelector("summary").textContent = selectedCount
+          ? `Assessments (${selectedCount} selected)`
+          : "Assessments";
+      }
     });
-    document.getElementById("access-form").addEventListener("submit", event => {
+    document.getElementById("access-form").addEventListener("submit", async event => {
       event.preventDefault();
       const form = event.currentTarget;
       if (!form.reportValidity()) return;
-      const student = students.find(item => item.id === form.elements.student.value);
+      const isEditing = Boolean(editingAccessUserId);
+      const selectedStudents = Array.from(form.querySelectorAll('input[name="accessStudents"]:checked'))
+        .map(input => students.find(item => String(item.id) === input.value))
+        .filter(Boolean);
       const selectedPlans = Array.from(form.querySelectorAll('input[name="accessPlans"]:checked'))
         .map(input => getPlan(input.value))
         .filter(Boolean);
       const directlySelectedProducts = Array.from(form.querySelectorAll('input[name="accessProducts"]:checked'))
         .map(input => getProduct(input.value))
         .filter(Boolean);
-      if (!student || (!selectedPlans.length && !directlySelectedProducts.length)) {
-        showToast("Select a student and at least one course product or plan.");
+      if (!selectedStudents.length || (!editingAccessUserId && !selectedPlans.length && !directlySelectedProducts.length)) {
+        showToast(editingAccessUserId
+          ? "The student selection is missing."
+          : "Select at least one student and one course product or plan.");
+        return;
+      }
+      if (editingAccessUserId && selectedStudents.some(student => String(student.id) !== editingAccessUserId)) {
+        showToast("Only the selected student's access can be edited here.");
         return;
       }
       const grantedProducts = new Map();
@@ -881,64 +1132,75 @@ const DAY_MS = 86400000;
       directlySelectedProducts.forEach(product => {
         const grant = grantedProducts.get(product.id) || { product, planNames: new Set(), viaPlan: false, directSelected: true, subjects: new Set(), testIds: new Set() };
         grant.directSelected = true;
-        product.tests?.forEach(test => grant.testIds.add(test.id));
-        if (product.subjects) {
-          Array.from(form.querySelectorAll(`input[name="accessSubjects-${product.id}"]:checked`))
-            .forEach(input => grant.subjects.add(input.value));
-        }
+        const selectedTestIds = Array.from(form.querySelectorAll('input[name="accessTests"]:checked'))
+          .filter(input => input.dataset.productId === product.id)
+          .map(input => input.value);
+        (selectedTestIds.length || isEditing ? selectedTestIds : product.tests?.map(test => test.id) || [])
+          .forEach(testId => grant.testIds.add(testId));
         grantedProducts.set(product.id, grant);
       });
       const grants = Array.from(grantedProducts.values()).map(grant => {
+        const subjects = grant.product.subjects
+          ? grant.product.subjects.filter(subject => grant.subjects.has(subject))
+          : [];
+        const subjectNames = grant.viaPlan && grant.product.subjects &&
+          subjects.length < grant.product.subjects.length
+          ? subjects
+          : null;
+        const testIds = grant.product.tests
+          ? grant.product.tests.filter(test => grant.testIds.has(test.id)).map(test => test.id)
+          : [];
         return {
           ...grant,
-          subjects: grant.product.subjects ? grant.product.subjects.filter(subject => grant.subjects.has(subject)) : [],
+          subjects,
+          subjectNames,
+          testIds: grant.product.tests?.length && testIds.length < grant.product.tests.length ? testIds : null,
           tests: grant.product.tests?.filter(test => grant.testIds.has(test.id)).map(test => test.title) || []
         };
       });
-      if (grants.some(grant => grant.product.subjects && grant.directSelected && !grant.viaPlan && !grant.subjects.length)) {
-        showToast("Choose at least one subject for each individually selected subject-based product.");
-        return;
-      }
       const start = form.elements.start.value;
       const validity = Number(form.elements.validity.value);
-      grants.forEach((grant, index) => {
-        entitlements.unshift({
-          id: `ENT-${Date.now()}-${index}`,
-          student: student.name, studentId: student.id,
-          product: grant.product.name, productId: grant.product.id,
-          ...(grant.planNames.size ? { planName: Array.from(grant.planNames).join(", ") } : {}),
-          ...(grant.subjects.length ? { subjects: grant.subjects } : {}),
-          ...(grant.tests.length ? { tests: grant.tests } : {}),
-          activation: "Manual admin grant",
-          validity,
-          start,
-          status: "Active",
-          expiryReminders: true
-        });
-      });
+      const startsAt = new Date(`${start}T00:00:00`).toISOString();
+      const submitButton = form.querySelector('button[type="submit"]');
+      submitButton.disabled = true;
+      let savedGrants;
+      try {
+        const productGrants = grants.map(grant => ({
+            productId: grant.product.id,
+            subjectNames: grant.subjectNames,
+            testIds: grant.testIds,
+          }));
+        if (isEditing) {
+          await updateAdminProductAccessGrants(editingAccessUserId, {
+            productGrants,
+            startsAt,
+            validityDays: validity,
+          }, window);
+        } else {
+          savedGrants = await createAdminProductAccessGrants({
+            userIds: selectedStudents.map(student => String(student.id)),
+            productGrants,
+            startsAt,
+            validityDays: validity,
+          }, window);
+        }
+      } catch (error) {
+        console.error(isEditing ? "Could not update product access grants." : "Could not save product access grants.", error);
+        showToast(error.message);
+        return;
+      } finally {
+        submitButton.disabled = false;
+      }
       closeModals();
-      renderAccessTable(); renderAccessSummary(); updateSummary(); renderChart();
-      showToast(`${grants.length} course product${grants.length === 1 ? "" : "s"} preview access granted to ${student.name}.`);
+      await reloadAccessGrants();
+      showToast(isEditing
+        ? `Access updated for ${selectedStudents[0].name || "student"}; ${grants.length} product${grants.length === 1 ? "" : "s"} remain enabled.`
+        : `Free access granted for ${grants.length} product${grants.length === 1 ? "" : "s"} to ${selectedStudents.length} student${selectedStudents.length === 1 ? "" : "s"} until ${formatDate(savedGrants.validUntil)}.`);
     });
-    document.getElementById("access-rows").addEventListener("click", event => {
+    document.getElementById("access-rows").addEventListener("click", async event => {
       const button = event.target.closest("[data-action]");
-      if (!button) return;
-      const entitlement = entitlements.find(item => item.id === button.dataset.id);
-      if (!entitlement) return;
-      if (button.dataset.action === "entitlement-menu") {
-        const menu = document.querySelector(`[data-entitlement-menu="${entitlement.id}"]`);
-        const open = menu.hidden;
-        document.querySelectorAll("[data-entitlement-menu]").forEach(other => { other.hidden = true; });
-        menu.hidden = !open;
-        button.setAttribute("aria-expanded", String(open));
-      } else if (button.dataset.action === "extend-entitlement") {
-        entitlement.validity += 30;
-        renderAccessTable(); updateSummary(); renderChart();
-        showToast(`${entitlement.student} access extended by 30 days in this preview.`);
-      } else if (button.dataset.action === "revoke-entitlement") {
-        entitlement.status = entitlement.status === "Revoked" ? "Active" : "Revoked";
-        renderAccessTable(); updateSummary(); renderChart();
-        showToast(`${entitlement.product} access ${entitlement.status.toLowerCase()} for ${entitlement.student} in this preview.`);
+      if (button?.dataset.action === "edit-entitlement") {
+        await openAccessModal(button.dataset.userId);
       }
     });
     document.getElementById("transaction-search").addEventListener("input", () => { transactionPage = 1; renderTransactions(); });
@@ -1011,7 +1273,7 @@ const DAY_MS = 86400000;
     document.querySelectorAll("[data-action='create-fee']").forEach(button => button.addEventListener("click", () => {
       openFeeForm();
     }));
-    document.querySelectorAll("[data-action='grant-access']").forEach(button => button.addEventListener("click", openAccessModal));
+    document.querySelectorAll("[data-action='grant-access']").forEach(button => button.addEventListener("click", () => openAccessModal()));
     document.querySelectorAll("[data-action='create-coupon']").forEach(button => button.addEventListener("click", () => {
       const form = document.getElementById("coupon-form");
       form.reset();
@@ -1029,11 +1291,12 @@ const DAY_MS = 86400000;
         document.getElementById("notification-popover").hidden = true;
         document.getElementById("notification-button").setAttribute("aria-expanded", "false");
       }
-      if (!event.target.closest(".more-wrap") && !event.target.closest(".access-menu")) {
-        document.querySelectorAll("[data-fee-menu], [data-entitlement-menu]").forEach(menu => { menu.hidden = true; });
-        document.querySelectorAll('[data-action="more-fee"], [data-action="entitlement-menu"]').forEach(button => button.setAttribute("aria-expanded", "false"));
+      if (!event.target.closest(".more-wrap")) {
+        closeFeeMenus();
       }
     });
+    document.addEventListener("scroll", closeFeeMenus, true);
+    window.addEventListener("resize", closeFeeMenus);
     document.getElementById("notification-button").addEventListener("click", () => {
       const popover = document.getElementById("notification-popover");
       const open = popover.hidden;
@@ -1047,8 +1310,8 @@ const DAY_MS = 86400000;
     document.addEventListener("keydown", event => { if (event.key === "Escape") closeModals(); });
 
     renderFees();
-    renderAccessSummary();
     renderAccessTable();
+    reloadAccessGrants();
     renderRecentTransactions();
     renderCoupons();
     updateSummary();

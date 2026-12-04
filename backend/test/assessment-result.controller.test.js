@@ -8,6 +8,7 @@ const {
   calculateAssessmentResult,
   toLeaderboardResponse,
   submitAssessmentResult,
+  getAssessmentLeaderboard,
 } = require('../src/controllers/assessment-result.controller');
 
 function createResponse() {
@@ -158,6 +159,43 @@ test('scheduled result submission scores answers and returns the global leaderbo
         rank: 1,
       }],
     });
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('assessment endpoints reject tests outside an admin-granted assessment scope', async () => {
+  const assessment = {
+    id: 'assessment-1',
+    productId: 'product-1',
+    subjectId: 'subject-1',
+    questionSelectionEnabled: false,
+    startDateTimeEnabled: true,
+    startAt: new Date(Date.now() - 60000).toISOString(),
+    endDateTimeEnabled: false,
+    isPublished: true,
+  };
+  mock.method(questionBankRepository, 'getCatalog', async () => ({
+    products: [{ id: 'product-1', accessType: 'Paid', isActive: true }],
+    subjects: [{ id: 'subject-1', name: 'Anatomy' }],
+    questions: [{ id: 'question-1', productId: 'product-1', subject: 'Anatomy', status: 'Active' }],
+    tests: [assessment],
+  }));
+  mock.method(feePlanRepository, 'getUserEntitlements', async () => [{
+    productIds: ['product-1'],
+    productTests: { 'product-1': ['another-assessment'] },
+  }]);
+  const leaderboard = mock.method(assessmentResultRepository, 'getAssessmentLeaderboard', async () => []);
+  const response = createResponse();
+
+  try {
+    await getAssessmentLeaderboard({
+      params: { assessmentId: 'assessment-1' },
+      user: { id: 'user-1' },
+    }, response, (error) => { throw error; });
+    assert.equal(response.statusCode, 403);
+    assert.match(response.body.message, /Upgrade access/);
+    assert.equal(leaderboard.mock.callCount(), 0);
   } finally {
     mock.restoreAll();
   }

@@ -3,6 +3,8 @@ const mock = require('node:test').mock;
 const assert = require('node:assert/strict');
 const repository = require('../src/db/fee-plan.repository');
 const controller = require('../src/controllers/fee-plan.controller');
+const questionBankRepository = require('../src/db/question-bank.repository');
+const userRepository = require('../src/db/user.repository');
 
 const validPlan = {
   name: 'Foundation',
@@ -17,6 +19,7 @@ const validPlan = {
   paymentMode: 'One-time payment',
   status: 'Published',
 };
+const userId = 'c5f265d2-c95c-4501-95c9-f900264a8378';
 
 function createResponse() {
   return {
@@ -84,6 +87,243 @@ test('public plan list returns only repository-published plan data', async () =>
   try {
     await controller.getPublicPlans({}, response, (error) => { throw error; });
     assert.deepEqual(response.body, { plans });
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('admin access grant validates users and persists product scopes with expiry', async () => {
+  let savedGrants;
+  mock.method(userRepository, 'listAppUsers', async () => [{ id: userId }]);
+  mock.method(questionBankRepository, 'getCatalog', async () => ({
+    products: [{ id: 'qbank-1', isActive: true }],
+    subjects: [{ productId: 'qbank-1', name: 'Anatomy' }],
+    tests: [{ id: 'assessment-1', productId: 'qbank-1' }],
+  }));
+  mock.method(repository, 'createAdminAccessGrants', async (grants) => {
+    savedGrants = grants;
+    return grants.length;
+  });
+  const response = createResponse();
+
+  try {
+    await controller.createAdminAccessGrants({
+      body: {
+        userIds: [userId],
+        productGrants: [{
+          productId: 'qbank-1',
+          subjectNames: ['Anatomy'],
+          testIds: ['assessment-1'],
+        }],
+        startsAt: '2026-12-10T00:00:00.000Z',
+        validityDays: 7,
+      },
+    }, response, (error) => { throw error; });
+    assert.equal(response.statusCode, 201);
+    assert.equal(savedGrants.length, 1);
+    assert.equal(savedGrants[0].userId, userId);
+    assert.deepEqual(savedGrants[0].subjectNames, ['Anatomy']);
+    assert.deepEqual(savedGrants[0].testIds, ['assessment-1']);
+    assert.equal(savedGrants[0].startsAt, '2026-12-10T00:00:00.000Z');
+    assert.equal(savedGrants[0].validUntil, '2026-12-17T00:00:00.000Z');
+    assert.equal(response.body.grantCount, 1);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('admin access grant rejects an assessment outside the selected product', async () => {
+  mock.method(userRepository, 'listAppUsers', async () => [{ id: userId }]);
+  mock.method(questionBankRepository, 'getCatalog', async () => ({
+    products: [{ id: 'qbank-1', isActive: true }],
+    subjects: [],
+    tests: [{ id: 'assessment-2', productId: 'qbank-1' }],
+  }));
+  const saveGrant = mock.method(repository, 'createAdminAccessGrants', async () => 1);
+  const response = createResponse();
+
+  try {
+    await controller.createAdminAccessGrants({
+      body: {
+        userIds: [userId],
+        productGrants: [{ productId: 'qbank-1', testIds: ['assessment-1'] }],
+        startsAt: '2026-12-10T00:00:00.000Z',
+        validityDays: 7,
+      },
+    }, response, (error) => { throw error; });
+    assert.equal(response.statusCode, 400);
+    assert.match(response.body.message, /assessments do not belong/);
+    assert.equal(saveGrant.mock.callCount(), 0);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('admin can reconcile one student product scopes and revoke all by selecting none', async () => {
+  mock.method(userRepository, 'getUserById', async () => ({ id: userId }));
+  mock.method(questionBankRepository, 'getCatalog', async () => ({
+    products: [{ id: 'qbank-1', isActive: false }],
+    subjects: [{ productId: 'qbank-1', name: 'Anatomy' }],
+    tests: [{ id: 'assessment-1', productId: 'qbank-1' }],
+  }));
+  mock.method(repository, 'getAdminAccessGrantProductIds', async () => ['qbank-1']);
+  const reconcile = mock.method(repository, 'reconcileAdminAccessGrants', async () => 1);
+  const response = createResponse();
+
+  try {
+    await controller.updateAdminAccessGrants({
+      params: { userId },
+      body: {
+        productGrants: [{
+          productId: 'qbank-1',
+          subjectNames: ['Anatomy'],
+          testIds: ['assessment-1'],
+        }],
+        startsAt: '2099-12-10T00:00:00.000Z',
+        validityDays: 7,
+      },
+    }, response, (error) => { throw error; });
+    assert.deepEqual(reconcile.mock.calls[0].arguments, [
+      userId,
+      [{
+        productId: 'qbank-1',
+        subjectNames: ['Anatomy'],
+        testIds: ['assessment-1'],
+        startsAt: '2099-12-10T00:00:00.000Z',
+        validUntil: '2099-12-17T00:00:00.000Z',
+      }],
+    ]);
+    assert.deepEqual(response.body, {
+      updated: true,
+      productCount: 1,
+      startsAt: '2099-12-10T00:00:00.000Z',
+      validUntil: '2099-12-17T00:00:00.000Z',
+    });
+
+    await controller.updateAdminAccessGrants({
+      params: { userId },
+      body: {
+        productGrants: [],
+        startsAt: '2000-12-10T00:00:00.000Z',
+        validityDays: 7,
+      },
+    }, response, (error) => { throw error; });
+    assert.deepEqual(reconcile.mock.calls[1].arguments, [userId, []]);
+    assert.equal(response.body.productCount, 0);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('admin access grant list maps actual student, product, dates, and status', async () => {
+  mock.method(repository, 'getAdminAccessGrants', async () => [{
+    id: 'grant-1',
+    user_id: userId,
+    product_id: 'qbank-1',
+    subject_names: ['Anatomy'],
+    test_ids: ['assessment-1'],
+    starts_at: '2026-12-01T00:00:00.000Z',
+    valid_until: '2027-01-01T00:00:00.000Z',
+    created_at: '2026-12-01T00:00:00.000Z',
+    revoked_at: null,
+  }, {
+    id: 'grant-2',
+    user_id: userId,
+    product_id: 'image-based-test',
+    subject_names: null,
+    test_ids: null,
+    starts_at: '2026-12-01T00:00:00.000Z',
+    valid_until: '2027-01-01T00:00:00.000Z',
+    created_at: '2026-12-01T00:00:00.000Z',
+    revoked_at: null,
+  }]);
+  mock.method(userRepository, 'listAppUsers', async () => [{
+    id: userId,
+    name: 'Student One',
+    dialCode: '91',
+    phone: '9876543210',
+  }]);
+  mock.method(questionBankRepository, 'getCatalog', async () => ({
+    products: [{ id: 'qbank-1', name: 'Question Bank' }],
+    tests: [{ id: 'assessment-1', title: 'Mock Test' }],
+  }));
+  const response = createResponse();
+
+  try {
+    await controller.getAdminAccessGrants({}, response, (error) => { throw error; });
+    assert.equal(response.body.grants.length, 2);
+    assert.deepEqual(response.body.grants[0], {
+      id: 'grant-1',
+      userId,
+      studentName: 'Student One',
+      mobile: '+91 9876543210',
+      productName: 'Question Bank',
+      productId: 'qbank-1',
+      subjectNames: ['Anatomy'],
+      testIds: ['assessment-1'],
+      tests: ['Mock Test'],
+      startsAt: '2026-12-01T00:00:00.000Z',
+      validUntil: '2027-01-01T00:00:00.000Z',
+      validityDays: 31,
+      status: 'Active',
+    });
+    assert.equal(response.body.grants[1].productName, 'Image Bank');
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('admin can edit grant expiry and revocation persists', async () => {
+  mock.method(repository, 'getAdminAccessGrant', async () => ({
+    id: 'grant-1',
+    starts_at: '2026-12-01T00:00:00.000Z',
+    valid_until: '2026-12-08T00:00:00.000Z',
+    revoked_at: null,
+  }));
+  const update = mock.method(repository, 'updateAdminAccessGrantExpiry', async () => ({ id: 'grant-1' }));
+  const response = createResponse();
+
+  try {
+    await controller.updateAdminAccessGrant({
+      params: { id: '9a6cfdf0-3fc7-4e31-865a-a6fc875df210' },
+      body: { validUntil: '2027-01-01T23:59:59.999Z' },
+    }, response, (error) => { throw error; });
+    assert.equal(response.body.updated, true);
+    assert.equal(update.mock.calls[0].arguments[1], '2027-01-01T23:59:59.999Z');
+  } finally {
+    mock.restoreAll();
+  }
+
+  const revoke = mock.method(repository, 'revokeAdminAccessGrant', async () => ({ id: 'grant-1' }));
+  const revokeResponse = createResponse();
+  try {
+    await controller.revokeAdminAccessGrant({
+      params: { id: '9a6cfdf0-3fc7-4e31-865a-a6fc875df210' },
+    }, revokeResponse, (error) => { throw error; });
+    assert.deepEqual(revokeResponse.body, { revoked: true });
+    assert.equal(revoke.mock.callCount(), 1);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('admin cannot edit revoked grant expiry', async () => {
+  mock.method(repository, 'getAdminAccessGrant', async () => ({
+    id: 'grant-1',
+    starts_at: '2026-12-01T00:00:00.000Z',
+    valid_until: '2026-12-08T00:00:00.000Z',
+    revoked_at: '2026-12-02T00:00:00.000Z',
+  }));
+  const update = mock.method(repository, 'updateAdminAccessGrantExpiry', async () => ({ id: 'grant-1' }));
+  const response = createResponse();
+
+  try {
+    await controller.updateAdminAccessGrant({
+      params: { id: '9a6cfdf0-3fc7-4e31-865a-a6fc875df210' },
+      body: { validUntil: '2027-01-01T23:59:59.999Z' },
+    }, response, (error) => { throw error; });
+    assert.equal(response.statusCode, 409);
+    assert.equal(update.mock.callCount(), 0);
   } finally {
     mock.restoreAll();
   }

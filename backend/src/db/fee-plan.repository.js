@@ -189,22 +189,125 @@ async function recordCapturedPayment({ razorpayOrderId, userId, payment }) {
   };
 }
 
+async function createAdminAccessGrants(grants) {
+  const result = await supabase.getClient()
+    .from('admin_product_access_grants')
+    .insert(grants.map((grant) => ({
+      user_id: grant.userId,
+      product_id: grant.productId,
+      subject_names: grant.subjectNames,
+      test_ids: grant.testIds,
+      starts_at: grant.startsAt,
+      valid_until: grant.validUntil,
+    })))
+    .select('id');
+  if (result.error) throw result.error;
+  return result.data.length;
+}
+
+async function reconcileAdminAccessGrants(userId, grants) {
+  const result = await supabase.getClient().rpc('reconcile_admin_product_access_grants', {
+    p_user_id: userId,
+    p_grants: grants,
+  });
+  if (result.error) throw result.error;
+  return result.data;
+}
+
+async function getAdminAccessGrants() {
+  const result = await supabase.getClient()
+    .from('admin_product_access_grants')
+    .select('id, user_id, product_id, subject_names, test_ids, starts_at, valid_until, created_at, revoked_at')
+    .order('created_at', { ascending: false });
+  if (result.error) throw result.error;
+  return result.data || [];
+}
+
+async function getAdminAccessGrantProductIds(userId) {
+  const result = await supabase.getClient()
+    .from('admin_product_access_grants')
+    .select('product_id')
+    .eq('user_id', userId)
+    .is('revoked_at', null);
+  if (result.error) throw result.error;
+  return (result.data || []).map((row) => String(row.product_id));
+}
+
+async function getAdminAccessGrant(grantId) {
+  const result = await supabase.getClient()
+    .from('admin_product_access_grants')
+    .select('id, starts_at, valid_until, revoked_at')
+    .eq('id', grantId)
+    .maybeSingle();
+  if (result.error) throw result.error;
+  return result.data;
+}
+
+async function updateAdminAccessGrantExpiry(grantId, validUntil) {
+  const result = await supabase.getClient()
+    .from('admin_product_access_grants')
+    .update({ valid_until: validUntil })
+    .eq('id', grantId)
+    .is('revoked_at', null)
+    .select('id')
+    .maybeSingle();
+  if (result.error) throw result.error;
+  return result.data;
+}
+
+async function revokeAdminAccessGrant(grantId) {
+  const result = await supabase.getClient()
+    .from('admin_product_access_grants')
+    .update({ revoked_at: new Date().toISOString() })
+    .eq('id', grantId)
+    .is('revoked_at', null)
+    .select('id')
+    .maybeSingle();
+  if (result.error) throw result.error;
+  return result.data;
+}
+
 async function getUserEntitlements(userId) {
-  const rows = await unwrap(
-    supabase.getClient().from('fee_plan_entitlements')
-      .select('fee_plan_id, plan_name, product_ids, duration_months, purchased_at, valid_until')
-      .eq('user_id', userId)
-      .gt('valid_until', new Date().toISOString())
-      .order('valid_until', { ascending: false }),
-  );
-  return rows.map((row) => ({
-    planId: row.fee_plan_id,
-    planName: row.plan_name,
-    productIds: row.product_ids,
-    durationMonths: row.duration_months,
-    purchasedAt: row.purchased_at,
-    validUntil: row.valid_until,
-  }));
+  const now = new Date().toISOString();
+  const client = supabase.getClient();
+  const [purchases, grants] = await Promise.all([
+    unwrap(
+      client.from('fee_plan_entitlements')
+        .select('fee_plan_id, plan_name, product_ids, duration_months, purchased_at, valid_until')
+        .eq('user_id', userId)
+        .gt('valid_until', now)
+        .order('valid_until', { ascending: false }),
+    ),
+    unwrap(
+      client.from('admin_product_access_grants')
+        .select('product_id, subject_names, test_ids, starts_at, valid_until, created_at')
+        .eq('user_id', userId)
+        .is('revoked_at', null)
+        .lte('starts_at', now)
+        .gt('valid_until', now)
+        .order('valid_until', { ascending: false }),
+    ),
+  ]);
+  return [
+    ...purchases.map((row) => ({
+      planId: row.fee_plan_id,
+      planName: row.plan_name,
+      productIds: row.product_ids,
+      durationMonths: row.duration_months,
+      purchasedAt: row.purchased_at,
+      validUntil: row.valid_until,
+    })),
+    ...grants.map((row) => ({
+      planId: null,
+      planName: 'Admin access',
+      productIds: [row.product_id],
+      productSubjects: { [row.product_id]: row.subject_names },
+      productTests: { [row.product_id]: row.test_ids },
+      purchasedAt: row.created_at,
+      startsAt: row.starts_at,
+      validUntil: row.valid_until,
+    })),
+  ];
 }
 
 async function getActiveEntitlementsForAdmin() {
@@ -230,6 +333,13 @@ module.exports = {
   createPaymentOrder,
   getPaymentOrder,
   recordCapturedPayment,
+  createAdminAccessGrants,
+  reconcileAdminAccessGrants,
+  getAdminAccessGrants,
+  getAdminAccessGrantProductIds,
+  getAdminAccessGrant,
+  updateAdminAccessGrantExpiry,
+  revokeAdminAccessGrant,
   getUserEntitlements,
   getActiveEntitlementsForAdmin,
 };

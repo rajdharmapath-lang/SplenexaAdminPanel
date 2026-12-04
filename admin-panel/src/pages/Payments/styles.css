@@ -130,8 +130,9 @@
 .pg-payments .status-pill.draft, .pg-payments .status-pill.inactive{color: #647f99; background: #edf4f9;}
 .pg-payments .status-pill.pending{color: #bd7800; background: #fff1cd;}
 .pg-payments .status-pill.failed, .pg-payments .status-pill.refunded{color: #d83a42; background: #ffe4e4;}
+.pg-payments .status-pill.mixed{color: #647f99; background: #edf4f9;}
 .pg-payments .more-wrap{position: relative;}
-.pg-payments .more-menu{position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; width: 142px; padding: 5px; border: 1px solid #e1edf5; border-radius: 9px; background: #fff; box-shadow: 0 8px 24px rgb(1 33 105 / 15%);}
+.pg-payments .more-menu{position: fixed; z-index: 50; top: 0; left: 0; width: 142px; padding: 5px; border: 1px solid #e1edf5; border-radius: 9px; background: #fff; box-shadow: 0 8px 24px rgb(1 33 105 / 15%);}
 .pg-payments .more-menu button{display: block; width: 100%; padding: 8px; border: 0; border-radius: 7px; color: #345b7e; text-align: left; background: transparent; font-size: 9px;}
 .pg-payments .more-menu button:hover{background: #f0f8fc;}
 .pg-payments .more-menu .danger-action{color: #c53742;}
@@ -166,12 +167,23 @@
 .pg-payments .view-all{padding: 3px; border: 0; color: #0878d1; background: transparent; font-size: 9px; text-decoration: underline; text-underline-offset: 3px;}
 .pg-payments .view-all:hover{color: var(--navy);}
 .pg-payments .access-card{padding: 14px;}
-.pg-payments .access-table{min-width: 650px;}
+.pg-payments .access-table{min-width: 760px; table-layout: fixed;}
+.pg-payments .access-table th:nth-child(1){width: 19%;}
+.pg-payments .access-table th:nth-child(2){width: 23%;}
+.pg-payments .access-table th:nth-child(3){width: 14%;}
+.pg-payments .access-table th:nth-child(4){width: 10%;}
+.pg-payments .access-table th:nth-child(5){width: 14%;}
+.pg-payments .access-table th:nth-child(6){width: 11%;}
+.pg-payments .access-table th:nth-child(7){width: 9%;}
 .pg-payments .access-table td{height: 40px; font-size: 9px;}
+.pg-payments .access-table td:nth-child(1), .pg-payments .access-table td:nth-child(2){white-space: normal; overflow-wrap: anywhere; line-height: 1.35;}
+.pg-payments .access-table .product-subject-note{white-space: normal; overflow-wrap: anywhere; line-height: 1.35;}
+.pg-payments .access-table .status-pill.scheduled{color: #bd7800; background: #fff1cd;}
+.pg-payments .access-table .status-pill.expired, .pg-payments .access-table .status-pill.revoked{color: #d83a42; background: #ffe4e4;}
 .pg-payments .access-product{display: flex; align-items: center; gap: 7px; color: var(--navy); font-weight: 600;}
 .pg-payments .access-product .product-icon{width: 25px; height: 25px; border-radius: 7px;}
-.pg-payments .access-menu{position: relative; display: inline-block;}
-.pg-payments .access-menu .more-menu{top: calc(100% + 3px);}
+.pg-payments .access-edit-button{min-height: 26px; padding: 4px 10px; border: 1px solid #d6e8f3; border-radius: 7px; color: #416589; background: #fff; font-size: 9px; font-weight: 600;}
+.pg-payments .access-edit-button:hover{background: #f4fbfe;}
 .pg-payments .tab-panel[hidden]{display: none;}
 .pg-payments .filter-bar{display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 9px; border: 1px solid #e6f0f6; border-radius: 10px; background: #fbfdff;}
 .pg-payments .filter-search{min-width: min(260px, 100%); min-height: 35px; flex: 1; padding: 0 10px; border: 1px solid #dcebf3; border-radius: 8px; outline: none; color: var(--navy); background: #fff; font-size: 10px;}
@@ -191,6 +203,7 @@
 .pg-payments .modal-backdrop{position: fixed; z-index: 60; inset: 0; display: none; align-items: center; justify-content: center; overflow-y: auto; padding: 20px; background: rgb(1 24 61 / 45%); backdrop-filter: blur(4px);}
 .pg-payments .modal-backdrop.is-open{display: flex;}
 .pg-payments .modal{width: min(650px, 100%); max-height: min(780px, 92vh); overflow: auto; padding: 20px; border-radius: 15px; background: #fff; box-shadow: 0 22px 65px rgb(1 33 105 / 25%);}
+.pg-payments #access-modal .modal{width:min(820px,100%);max-height:min(850px,94vh);padding:24px;}
 .pg-payments .modal-wide{width: min(790px, 100%);}
 .pg-payments .modal-header{display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 16px;}
 .pg-payments .modal-header h2{margin: 0; font-size: 18px;}
@@ -214,6 +227,13 @@
 .pg-payments .plan-price-list{display:grid;gap:4px;font-size:9px;font-weight:600}
 .pg-payments .plan-description-cell{display:block;max-width:180px;margin-top:4px;color:#718ba2;font-size:8px;font-weight:400;line-height:1.4;white-space:normal}
 .pg-payments .form-hint{color: #8398aa; font-size: 9px; line-height: 1.45;}
+.pg-payments .access-options-dropdown > summary{display:flex;min-height:38px;align-items:center;justify-content:space-between;padding:0 11px;border:1px solid #dceaf2;border-radius:8px;color:var(--navy);background:#fff;font-size:10px;font-weight:600;cursor:pointer;list-style:none}
+.pg-payments .access-options-dropdown > summary::-webkit-details-marker{display:none}
+.pg-payments .access-options-dropdown > summary::after{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .15s ease}
+.pg-payments .access-options-dropdown[open] > summary{border-color:#59bdd8;border-radius:8px 8px 0 0}
+.pg-payments .access-options-dropdown[open] > summary::after{transform:rotate(225deg)}
+.pg-payments .access-options-menu{display:grid;max-height:270px;gap:12px;overflow-y:auto;padding:10px;border:1px solid #dceaf2;border-top:0;border-radius:0 0 9px 9px;background:#fbfdff}
+.pg-payments .access-options-menu .product-choice-list{max-height:none;overflow:visible;padding:0;border:0;background:transparent}
 .pg-payments .product-choice-list{display: grid; max-height: 300px; gap: 7px; overflow-y: auto; padding: 9px; border: 1px solid #dceaf2; border-radius: 9px; background: #fbfdff;}
 .pg-payments .product-choice{display: grid; gap: 6px; padding: 8px; border: 1px solid #e6eff5; border-radius: 8px; background: #fff;}
 .pg-payments .plan-product-chips{display: grid; min-height: 38px; gap: 7px; padding: 8px; border: 1px solid #dceaf2; border-radius: 8px; background: #fbfdff;}
@@ -311,10 +331,11 @@
 .pg-payments .filter-search{min-width: 100%;}
 .pg-payments .modal-backdrop{align-items: flex-end; padding: 8px;}
 .pg-payments .modal{max-height: 90vh; padding: 15px; border-radius: 15px 15px 11px 11px;}
+.pg-payments #access-modal .modal{padding:15px;}
 .pg-payments .form-grid, .pg-payments .details-list{grid-template-columns: 1fr;}
 .pg-payments .form-field.full{grid-column: auto;}
 .pg-payments .table-footer{align-items: flex-start; flex-direction: column;}
-.pg-payments .more-menu{position: fixed; top: auto; right: 12px; bottom: 12px; width: 190px;}}
+.pg-payments .more-menu{width: min(190px, calc(100vw - 24px));}}
 @media (prefers-reduced-motion: reduce){.pg-payments, .pg-payments *, .pg-payments *::before, .pg-payments *::after{scroll-behavior: auto !important; transition-duration: .01ms !important;}}
 .pg-payments > .app-shell > .sidebar{display: none;}
 .pg-payments > .app-shell > .main-area{margin-left: 0;}

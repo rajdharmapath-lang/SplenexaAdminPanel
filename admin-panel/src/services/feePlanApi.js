@@ -88,3 +88,68 @@ export async function deleteAdminFeePlan(planId, window) {
     window,
   });
 }
+
+export async function createAdminProductAccessGrants(accessGrant, window) {
+  const response = await request(`${ADMIN_ENDPOINT}/access-grants`, {
+    method: 'POST',
+    body: accessGrant,
+    window,
+  });
+  if (
+    !response ||
+    !Number.isInteger(response.grantCount) ||
+    response.grantCount < 1 ||
+    typeof response.validUntil !== 'string'
+  ) {
+    throw new Error('The access grant API did not confirm the requested grants.');
+  }
+  return response;
+}
+
+export async function loadAdminProductAccessGrants(window) {
+  const response = await request(`${ADMIN_ENDPOINT}/access-grants`, { window });
+  if (!response || !Array.isArray(response.grants)) {
+    throw new Error('The access grant API returned invalid grant data.');
+  }
+  return response.grants;
+}
+
+export async function updateAdminProductAccessGrant(grantId, validUntil, window) {
+  const response = await request(`${ADMIN_ENDPOINT}/access-grants/${encodeURIComponent(grantId)}`, {
+    method: 'PATCH',
+    body: { validUntil },
+    window,
+  });
+  if (!response || response.updated !== true || response.validUntil !== validUntil) {
+    throw new Error('The access grant API did not confirm the expiry update.');
+  }
+}
+
+export async function revokeAdminProductAccessGrant(grantId, window) {
+  const response = await request(`${ADMIN_ENDPOINT}/access-grants/${encodeURIComponent(grantId)}`, {
+    method: 'DELETE',
+    window,
+  });
+  if (!response || response.revoked !== true) {
+    throw new Error('The access grant API did not confirm revocation.');
+  }
+}
+
+export async function updateAdminProductAccessGrants(userId, accessGrant, window) {
+  const response = await request(
+    `${ADMIN_ENDPOINT}/access-grants/users/${encodeURIComponent(userId)}`,
+    {
+      method: 'PUT',
+      body: accessGrant,
+      window,
+    },
+  );
+  if (
+    !response ||
+    response.updated !== true ||
+    response.productCount !== accessGrant.productGrants.length
+  ) {
+    throw new Error('The access grant API did not confirm the changes.');
+  }
+  return response;
+}

@@ -136,9 +136,22 @@ async function getAccessibleScheduledAssessment(userId, assessmentId) {
   if (!product || product.isActive !== true) {
     return { status: 404, message: 'Scheduled assessment not found.' };
   }
-  const isEntitled = entitlements
-    .flatMap((entitlement) => entitlement.productIds || [])
-    .some((productId) => String(productId) === String(product.id));
+  const subjectName = catalog.subjects
+    .find((subject) => String(subject.id) === String(test.subjectId))?.name;
+  const isEntitled = entitlements.some((entitlement) => {
+    if (!(entitlement.productIds || []).some((productId) => String(productId) === String(product.id))) {
+      return false;
+    }
+    const productId = String(product.id);
+    const subjectScope = Object.prototype.hasOwnProperty.call(entitlement.productSubjects || {}, productId)
+      ? entitlement.productSubjects[productId]
+      : null;
+    const testScope = Object.prototype.hasOwnProperty.call(entitlement.productTests || {}, productId)
+      ? entitlement.productTests[productId]
+      : null;
+    return (subjectScope === null || subjectScope.includes(subjectName)) &&
+      (testScope === null || testScope.includes(String(test.id)));
+  });
   if (
     String(product.accessType || '').toLowerCase() !== 'free' &&
     !isEntitled

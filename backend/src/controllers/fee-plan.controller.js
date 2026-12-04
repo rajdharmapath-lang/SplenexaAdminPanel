@@ -1,6 +1,14 @@
 const feePlanRepository = require('../db/fee-plan.repository');
+const questionBankRepository = require('../db/question-bank.repository');
+const userRepository = require('../db/user.repository');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const BUILT_IN_PRODUCTS = new Set(['pdf-library', 'image-based-test', 'video-library']);
+const BUILT_IN_PRODUCT_NAMES = {
+  'pdf-library': 'PDF',
+  'image-based-test': 'Image Bank',
+  'video-library': 'Video',
+};
 
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -158,10 +166,331 @@ async function deleteAdminPlan(req, res, next) {
   }
 }
 
+function normalizeAccessGrantRequest(body, { allowEmptyProducts = false } = {}) {
+  if (!isObject(body)) return { error: 'Access grant data must be an object.' };
+  const { userIds, productGrants, startsAt, validityDays } = body;
+  if (
+    !Array.isArray(userIds) || userIds.length < 1 || userIds.length > 1000 ||
+    userIds.some((id) => typeof id !== 'string' || !UUID_PATTERN.test(id)) ||
+    new Set(userIds).size !== userIds.length
+  ) {
+    return { error: 'Select between 1 and 1,000 valid, unique App users.' };
+  }
+  if (
+    !Array.isArray(productGrants) ||
+    (!allowEmptyProducts && productGrants.length < 1) ||
+    productGrants.length > 200 ||
+    userIds.length * productGrants.length > 5000
+  ) {
+    return { error: 'Select products for a valid number of students.' };
+  }
+  if (
+    typeof startsAt !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(startsAt) ||
+    !Number.isSafeInteger(validityDays) || validityDays < 1
+  ) {
+    return { error: 'Enter a valid activation date and a validity period of at least one day.' };
+  }
+  const startsAtMs = Date.parse(startsAt);
+  if (!Number.isFinite(startsAtMs) || new Date(startsAtMs).toISOString() !== startsAt) {
+    return { error: 'Activation date is invalid.' };
+  }
+  const validUntilMs = startsAtMs + validityDays * 86400000;
+  if (!Number.isFinite(validUntilMs) || !Number.isFinite(new Date(validUntilMs).getTime())) {
+    return { error: 'Validity period is too long.' };
+  }
+  if ((!allowEmptyProducts || productGrants.length > 0) && validUntilMs <= Date.now()) {
+    return { error: 'This access period has already expired. Choose a future expiry date.' };
+  }
+
+  const productIds = new Set();
+  const grants = [];
+  for (const grant of productGrants) {
+    if (!isObject(grant) || typeof grant.productId !== 'string' || !grant.productId.trim() || grant.productId.length > 200) {
+      return { error: 'One or more selected products are invalid.' };
+    }
+    if (productIds.has(grant.productId)) {
+      return { error: 'Each product can only be selected once per grant.' };
+    }
+    productIds.add(grant.productId);
+    for (const field of ['subjectNames', 'testIds']) {
+      const values = grant[field];
+      if (values !== undefined && values !== null && (
+        !Array.isArray(values) || values.length > 2000 ||
+        values.some((value) => typeof value !== 'string' || !value.trim() || value.length > 200) ||
+        new Set(values).size !== values.length
+      )) {
+        return { error: `One or more selected ${field === 'testIds' ? 'assessments' : 'subjects'} are invalid.` };
+      }
+    }
+    grants.push({
+      productId: grant.productId,
+      subjectNames: grant.subjectNames ?? null,
+      testIds: grant.testIds ?? null,
+    });
+  }
+
+  return {
+    request: {
+      userIds,
+      grants,
+      startsAt: new Date(startsAtMs).toISOString(),
+      validUntil: new Date(validUntilMs).toISOString(),
+    },
+  };
+}
+
+function validateAccessGrantProducts(grants, catalog, existingProductIds = new Set()) {
+  for (const grant of grants) {
+    const product = catalog.products.find((item) => String(item.id) === grant.productId);
+    if (!product && !BUILT_IN_PRODUCTS.has(grant.productId)) {
+      return 'One or more selected products are no longer available.';
+    }
+    if (product && product.isActive !== true && !existingProductIds.has(grant.productId)) {
+      return 'Inactive products cannot be granted.';
+    }
+    if (!product && (grant.subjectNames !== null || grant.testIds !== null)) {
+      return 'Only Question Bank products can be limited by subject or assessment.';
+    }
+    if (grant.subjectNames && grant.subjectNames.some((name) =>
+      !catalog.subjects.some((subject) =>
+        String(subject.productId) === grant.productId && subject.name === name,
+      ),
+    )) {
+      return 'One or more selected subjects do not belong to this product.';
+    }
+    if (grant.testIds && grant.testIds.some((id) =>
+      !catalog.tests.some((test) =>
+        String(test.productId) === grant.productId && String(test.id) === id,
+      ),
+    )) {
+      return 'One or more selected assessments do not belong to this product.';
+    }
+  }
+  return null;
+}
+
+async function createAdminAccessGrants(req, res, next) {
+  const result = normalizeAccessGrantRequest(req.body);
+  if (result.error) return res.status(400).json({ message: result.error });
+
+  let users;
+  let catalog;
+  try {
+    [users, catalog] = await Promise.all([
+      userRepository.listAppUsers(),
+      questionBankRepository.getCatalog(),
+    ]);
+  } catch (error) {
+    return next(error);
+  }
+
+  const knownUserIds = new Set(users.map((user) => String(user.id)));
+  if (result.request.userIds.some((id) => !knownUserIds.has(id))) {
+    return res.status(400).json({ message: 'One or more selected App users no longer exist.' });
+  }
+  const invalidProductMessage = validateAccessGrantProducts(result.request.grants, catalog);
+  if (invalidProductMessage) return res.status(400).json({ message: invalidProductMessage });
+
+  const rows = result.request.userIds.flatMap((userId) => result.request.grants.map((grant) => ({
+    userId,
+    ...grant,
+    startsAt: result.request.startsAt,
+    validUntil: result.request.validUntil,
+  })));
+  try {
+    const grantCount = await feePlanRepository.createAdminAccessGrants(rows);
+    return res.status(201).json({
+      grantCount,
+      startsAt: result.request.startsAt,
+      validUntil: result.request.validUntil,
+    });
+  } catch (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) {
+      return res.status(503).json({
+        message: 'Admin access grants are not set up yet. Apply the admin product access grants migration in Supabase.',
+      });
+    }
+    if (error.code === '23503') {
+      return res.status(400).json({ message: 'One or more selected App users no longer exist.' });
+    }
+    return next(error);
+  }
+}
+
+async function updateAdminAccessGrants(req, res, next) {
+  const userId = req.params.userId;
+  if (!UUID_PATTERN.test(userId || '')) {
+    return res.status(400).json({ message: 'App user ID is invalid.' });
+  }
+  const result = normalizeAccessGrantRequest({
+    ...req.body,
+    userIds: [userId],
+  }, { allowEmptyProducts: true });
+  if (result.error) return res.status(400).json({ message: result.error });
+
+  let user;
+  let catalog;
+  let existingProductIds;
+  try {
+    [user, catalog, existingProductIds] = await Promise.all([
+      userRepository.getUserById(userId),
+      questionBankRepository.getCatalog(),
+      feePlanRepository.getAdminAccessGrantProductIds(userId),
+    ]);
+  } catch (error) {
+    return next(error);
+  }
+  if (!user) return res.status(404).json({ message: 'App user not found.' });
+  const invalidProductMessage = validateAccessGrantProducts(
+    result.request.grants,
+    catalog,
+    new Set(existingProductIds),
+  );
+  if (invalidProductMessage) return res.status(400).json({ message: invalidProductMessage });
+
+  const grants = result.request.grants.map((grant) => ({
+    ...grant,
+    startsAt: result.request.startsAt,
+    validUntil: result.request.validUntil,
+  }));
+  try {
+    await feePlanRepository.reconcileAdminAccessGrants(userId, grants);
+    return res.json({
+      updated: true,
+      productCount: grants.length,
+      startsAt: result.request.startsAt,
+      validUntil: result.request.validUntil,
+    });
+  } catch (error) {
+    if (['42P01', 'PGRST202', 'PGRST205'].includes(error.code)) {
+      return res.status(503).json({
+        message: 'Access editing is not set up yet. Apply the admin product access management migration in Supabase.',
+      });
+    }
+    return next(error);
+  }
+}
+
+async function getAdminAccessGrants(_req, res, next) {
+  try {
+    const [grants, users, catalog] = await Promise.all([
+      feePlanRepository.getAdminAccessGrants(),
+      userRepository.listAppUsers(),
+      questionBankRepository.getCatalog(),
+    ]);
+    const usersById = new Map(users.map((user) => [String(user.id), user]));
+    const productNames = new Map([
+      ...Object.entries(BUILT_IN_PRODUCT_NAMES),
+      ...catalog.products.map((product) => [String(product.id), product.name]),
+    ]);
+    const testNames = new Map(catalog.tests.map((test) => [String(test.id), test.title]));
+    const now = Date.now();
+    return res.json({
+      grants: grants.map((grant) => {
+        const user = usersById.get(String(grant.user_id));
+        const startsAt = grant.starts_at;
+        const validUntil = grant.valid_until;
+        const status = grant.revoked_at
+          ? 'Revoked'
+          : Date.parse(validUntil) <= now
+            ? 'Expired'
+            : Date.parse(startsAt) > now
+              ? 'Scheduled'
+              : 'Active';
+        return {
+          id: grant.id,
+          userId: grant.user_id,
+          studentName: user?.name || 'Unknown student',
+          mobile: user ? `${user.dialCode ? `+${user.dialCode} ` : ''}${user.phone}` : '',
+          productName: productNames.get(String(grant.product_id)) || String(grant.product_id),
+          productId: grant.product_id,
+          subjectNames: Array.isArray(grant.subject_names) ? grant.subject_names : null,
+          testIds: Array.isArray(grant.test_ids) ? grant.test_ids.map(String) : null,
+          tests: (Array.isArray(grant.test_ids) ? grant.test_ids : [])
+            .map((id) => testNames.get(String(id)) || String(id)),
+          startsAt,
+          validUntil,
+          validityDays: Math.max(1, Math.round(
+            (Date.parse(`${validUntil.slice(0, 10)}T00:00:00.000Z`) -
+              Date.parse(`${startsAt.slice(0, 10)}T00:00:00.000Z`)) / 86400000,
+          )),
+          status,
+        };
+      }),
+    });
+  } catch (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) {
+      return res.status(503).json({
+        message: 'Admin access grants are not set up yet. Apply the admin product access grants migration in Supabase.',
+      });
+    }
+    if (isFeePlanSchemaMissing(error)) return sendMigrationRequired(res);
+    return next(error);
+  }
+}
+
+async function updateAdminAccessGrant(req, res, next) {
+  if (!UUID_PATTERN.test(req.params.id || '')) {
+    return res.status(400).json({ message: 'Access grant ID is invalid.' });
+  }
+  const validUntil = req.body?.validUntil;
+  if (
+    typeof validUntil !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(validUntil) ||
+    !Number.isFinite(Date.parse(validUntil)) ||
+    new Date(Date.parse(validUntil)).toISOString() !== validUntil
+  ) {
+    return res.status(400).json({ message: 'Choose a valid expiry date.' });
+  }
+  try {
+    const grant = await feePlanRepository.getAdminAccessGrant(req.params.id);
+    if (!grant) return res.status(404).json({ message: 'Access grant not found.' });
+    if (grant.revoked_at) return res.status(409).json({ message: 'Revoked access cannot be edited.' });
+    if (Date.parse(validUntil) <= Math.max(Date.now(), Date.parse(grant.starts_at))) {
+      return res.status(400).json({ message: 'Expiry must be in the future and after the activation date.' });
+    }
+    const updated = await feePlanRepository.updateAdminAccessGrantExpiry(req.params.id, validUntil);
+    if (!updated) return res.status(409).json({ message: 'Access grant changed before it could be updated.' });
+    return res.json({ updated: true, validUntil });
+  } catch (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) {
+      return res.status(503).json({
+        message: 'Admin access grants are not set up yet. Apply the admin product access grants migration in Supabase.',
+      });
+    }
+    return next(error);
+  }
+}
+
+async function revokeAdminAccessGrant(req, res, next) {
+  if (!UUID_PATTERN.test(req.params.id || '')) {
+    return res.status(400).json({ message: 'Access grant ID is invalid.' });
+  }
+  try {
+    const revoked = await feePlanRepository.revokeAdminAccessGrant(req.params.id);
+    if (!revoked) return res.status(404).json({ message: 'Active access grant not found.' });
+    return res.json({ revoked: true });
+  } catch (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) {
+      return res.status(503).json({
+        message: 'Admin access grants are not set up yet. Apply the admin product access grants migration in Supabase.',
+      });
+    }
+    return next(error);
+  }
+}
+
 module.exports = {
   getPublicPlans,
   getAdminPlans,
   saveAdminPlan,
   deleteAdminPlan,
+  createAdminAccessGrants,
+  updateAdminAccessGrants,
+  getAdminAccessGrants,
+  updateAdminAccessGrant,
+  revokeAdminAccessGrant,
+  normalizeAccessGrantRequest,
   normalizePlan,
 };

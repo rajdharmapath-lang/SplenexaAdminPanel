@@ -203,27 +203,107 @@ async function getAppCatalog(req, res, next) {
       questionBankRepository.getCatalog(),
       feePlanRepository.getUserEntitlements(req.user.id),
     ]);
-    const entitledProductIds = new Set(
-      entitlements.flatMap((entitlement) => entitlement.productIds || []).map(String),
-    );
-    const products = catalog.products
-      .filter((product) => product?.isActive === true)
-      .map((product) => ({
-        ...product,
-        hasAccess: String(product.accessType || '').toLowerCase() === 'free' ||
-          entitledProductIds.has(String(product.id)),
-      }));
-    const accessibleProductIds = new Set(
-      products.filter((product) => product.hasAccess).map((product) => String(product.id)),
-    );
+    const activeProducts = catalog.products.filter((product) => product?.isActive === true);
+    const subjectsById = new Map(catalog.subjects.map((subject) => [String(subject.id), subject]));
+    const productAccess = new Map();
+    const products = activeProducts.map((product) => {
+      const productId = String(product.id);
+      const scopes = entitlements
+        .filter((entitlement) => (entitlement.productIds || []).map(String).includes(productId))
+        .map((entitlement) => ({
+          subjects: Object.prototype.hasOwnProperty.call(entitlement.productSubjects || {}, productId)
+            ? entitlement.productSubjects[productId]
+            : null,
+          tests: Object.prototype.hasOwnProperty.call(entitlement.productTests || {}, productId)
+            ? entitlement.productTests[productId]
+            : null,
+        }));
+      const fullAccess = String(product.accessType || '').toLowerCase() === 'free' ||
+        scopes.some((scope) => scope.subjects === null && scope.tests === null);
+      const allowedSubjects = new Set();
+      const allowedTests = new Set();
+      const allowedQuestions = new Set();
+      if (!fullAccess) {
+        const productTests = catalog.tests.filter((test) => String(test.productId) === productId);
+        scopes.forEach((scope) => {
+          const matchingTests = productTests.filter((test) => {
+            const subjectName = subjectsById.get(String(test.subjectId))?.name;
+            return (scope.tests === null || scope.tests.includes(String(test.id))) &&
+              (scope.subjects === null || scope.subjects.includes(subjectName));
+          });
+          matchingTests.forEach((test) => allowedTests.add(String(test.id)));
+          if (scope.subjects !== null) {
+            scope.subjects.forEach((name) => {
+              const hasTestRestriction = scope.tests !== null;
+              if (!hasTestRestriction || matchingTests.some((test) =>
+                String(subjectsById.get(String(test.subjectId))?.name) === name,
+              )) {
+                allowedSubjects.add(name);
+              }
+            });
+          } else {
+            matchingTests.forEach((test) => {
+              const subjectName = subjectsById.get(String(test.subjectId))?.name;
+              if (subjectName) allowedSubjects.add(subjectName);
+            });
+          }
+
+          if (scope.tests === null && scope.subjects !== null) {
+            catalog.questions
+              .filter((question) =>
+                String(question.productId) === productId &&
+                scope.subjects.includes(question.subject) &&
+                String(question.status || 'Active').toLowerCase() === 'active',
+              )
+              .forEach((question) => allowedQuestions.add(String(question.id)));
+          } else {
+            matchingTests.forEach((test) => {
+              const subjectName = subjectsById.get(String(test.subjectId))?.name;
+              if (!subjectName) return;
+              catalog.questions
+                .filter((question) =>
+                  String(question.productId) === productId &&
+                  question.subject === subjectName &&
+                  (test.topic ? String(question.topic || '') === String(test.topic) : !question.topic) &&
+                  String(question.status || 'Active').toLowerCase() === 'active' &&
+                  (!test.questionSelectionEnabled ||
+                    (test.questionIds || []).map(String).includes(String(question.id))),
+                )
+                .forEach((question) => allowedQuestions.add(String(question.id)));
+            });
+          }
+        });
+      }
+      const hasAccess = fullAccess || allowedSubjects.size > 0 || allowedTests.size > 0;
+      productAccess.set(productId, {
+        fullAccess,
+        hasAccess,
+        allowedSubjects,
+        allowedTests,
+        allowedQuestions,
+      });
+      return { ...product, hasAccess };
+    });
+    const accessibleProductIds = new Set(products
+      .filter((product) => productAccess.get(String(product.id))?.hasAccess)
+      .map((product) => String(product.id)));
     return res.json({
       products,
-      subjects: catalog.subjects.filter((subject) => accessibleProductIds.has(String(subject?.productId))),
+      subjects: catalog.subjects.filter((subject) => {
+        const access = productAccess.get(String(subject?.productId));
+        return accessibleProductIds.has(String(subject?.productId)) &&
+          (access.fullAccess || access.allowedSubjects.has(subject.name));
+      }),
       questions: catalog.questions.filter((question) =>
-        accessibleProductIds.has(String(question?.productId)) &&
-        String(question?.status || 'Active').toLowerCase() === 'active',
+        String(question?.status || 'Active').toLowerCase() === 'active' &&
+        (productAccess.get(String(question?.productId))?.fullAccess ||
+          productAccess.get(String(question?.productId))?.allowedQuestions.has(String(question?.id))),
       ),
-      tests: catalog.tests.filter((test) => accessibleProductIds.has(String(test?.productId))),
+      tests: catalog.tests.filter((test) => {
+        const access = productAccess.get(String(test?.productId));
+        return accessibleProductIds.has(String(test?.productId)) &&
+          (access.fullAccess || access.allowedTests.has(String(test?.id)));
+      }),
     });
   } catch (error) {
     return next(error);

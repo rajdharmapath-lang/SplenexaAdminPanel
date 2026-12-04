@@ -298,7 +298,7 @@ function PaymentsPage() {
                     </table>
                   </div>
                   <p className="section-note">
-                    Plans can combine PDF, Image Based, Video, and active products created in Question Bank. Each plan can offer multiple month-based durations and prices.
+                    Plans can combine PDF, Image Bank, Video, and active products created in Question Bank. Each plan can offer multiple month-based durations and prices.
                   </p>
                 </section>
                 <section className="tab-panel card panel" id="panel-access" role="tabpanel" hidden>
@@ -308,7 +308,7 @@ function PaymentsPage() {
                         Product Access &amp; Permissions
                       </h2>
                       <p>
-                        Grant individual products or a complete multi-product plan to one student.
+                        View and manage real product access granted to students.
                       </p>
                     </div>
                     <button className="button button-primary" type="button" data-action="grant-access">
@@ -331,10 +331,7 @@ function PaymentsPage() {
                         Active
                       </option>
                       <option>
-                        Expired
-                      </option>
-                      <option>
-                        Revoked
+                        Inactive
                       </option>
                     </select>
                   </div>
@@ -349,7 +346,7 @@ function PaymentsPage() {
                             Product
                           </th>
                           <th>
-                            Access After Payment
+                            Access Starts
                           </th>
                           <th>
                             Duration
@@ -369,7 +366,7 @@ function PaymentsPage() {
                     </table>
                   </div>
                   <p className="section-note">
-                    Each selected product creates its own entitlement. Question Bank products created in the Question Bank are available here automatically.
+                    Manage complimentary access grants. Revoking a grant removes that access from the app; paid access remains separate.
                   </p>
                 </section>
                 <section className="tab-panel card panel" id="panel-transactions" role="tabpanel" hidden>
@@ -494,51 +491,6 @@ function PaymentsPage() {
                       <tbody id="coupon-rows"></tbody>
                     </table>
                   </div>
-                </section>
-                <section className="card access-card" aria-labelledby="access-summary-title">
-                  <div className="panel-heading">
-                    <div>
-                      <h2 id="access-summary-title">
-                        Product Access &amp; Permissions
-                      </h2>
-                      <p>
-                        Access duration is set per product; payment verification controls activation.
-                      </p>
-                    </div>
-                    <button className="view-all" type="button" data-tab-jump="access">
-                      Manage Access
-                    </button>
-                  </div>
-                  <div className="table-wrap">
-                    <table className="access-table">
-                      <thead>
-                        <tr>
-                          <th>
-                            Product
-                          </th>
-                          <th>
-                            Access After Payment
-                          </th>
-                          <th>
-                            Duration
-                          </th>
-                          <th>
-                            Expiry Reminders
-                          </th>
-                          <th>
-                            Status
-                          </th>
-                          <th>
-                            Action
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody id="access-summary-rows"></tbody>
-                    </table>
-                  </div>
-                  <p className="section-note">
-                    Backend workflow: verify the gateway payment, grant the purchased product only, set expiry, and revoke or restrict access when it expires or is refunded.
-                  </p>
                 </section>
               </div>
               <aside className="secondary-column" aria-label="Payment quick actions and reports">
@@ -895,7 +847,7 @@ function PaymentsPage() {
               <h2 id="access-modal-title">
                 Grant Course Product Access
               </h2>
-              <p>
+              <p id="access-modal-description">
                 Choose a complete plan or select any number of individual products. Question Bank products are available here automatically.
               </p>
             </div>
@@ -908,27 +860,48 @@ function PaymentsPage() {
           <form id="access-form">
             <div className="form-grid">
               <div className="form-field full">
-                <label htmlFor="access-student">
-                  Student *
-                </label>
-                <select className="form-control" id="access-student" name="student" required></select>
+                <span className="form-field-label">
+                  Students *
+                </span>
+                <details className="access-options-dropdown" id="access-students-dropdown">
+                  <summary id="access-students-summary">
+                    Choose students
+                  </summary>
+                  <div className="access-options-menu">
+                    <div className="product-choice-list" id="access-student-options"></div>
+                  </div>
+                </details>
               </div>
               <div className="form-field full">
                 <span className="form-field-label">
-                  Assign a complete plan
+                  Complete plans
                 </span>
-                <div className="product-choice-list" id="access-plan-options"></div>
+                <details className="access-options-dropdown" id="access-plans-dropdown">
+                  <summary id="access-plans-summary">
+                    Choose complete plans
+                  </summary>
+                  <div className="access-options-menu">
+                    <div className="product-choice-list" id="access-plan-options"></div>
+                  </div>
+                </details>
                 <span className="form-hint">
-                  Selecting a plan grants every product included in that plan.
+                  These are saved Fee Plans; selecting one grants its included products. Create or rename plans in Plans, or use Individual Products for a standalone grant.
                 </span>
               </div>
               <div className="form-field full">
                 <span className="form-field-label">
                   Individual products (optional)
                 </span>
-                <div className="product-choice-list" id="access-product-options"></div>
+                <details className="access-options-dropdown" id="access-products-dropdown">
+                  <summary id="access-products-summary">
+                    Choose individual products (optional)
+                  </summary>
+                  <div className="access-options-menu">
+                    <div className="product-choice-list" id="access-product-options"></div>
+                  </div>
+                </details>
                 <span className="form-hint">
-                  There is no five-product limit. Select any combination of products and plans.
+                  Select specific assessments for limited access, or leave all assessments unselected for full product access.
                 </span>
               </div>
               <div className="form-field">
@@ -944,15 +917,12 @@ function PaymentsPage() {
                 <input className="form-control" id="access-validity" name="validity" type="number" min="1" step="1" required />
               </div>
             </div>
-            <div className="confirm-warning" style={{ marginTop: "12px" }}>
-              This is a mockup action and does not grant live student access. In production, issue access only after authorization and verified payment or documented admin approval.
-            </div>
             <div className="modal-footer">
               <button className="button button-secondary" type="button" data-close-modal="">
                 Cancel
               </button>
-              <button className="button button-primary" type="submit">
-                Grant Preview Access
+              <button className="button button-primary" id="access-submit-button" type="submit">
+                Grant Access
               </button>
             </div>
           </form>
