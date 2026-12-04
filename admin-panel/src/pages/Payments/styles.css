@@ -132,7 +132,8 @@
 .pg-payments .status-pill.failed, .pg-payments .status-pill.refunded{color: #d83a42; background: #ffe4e4;}
 .pg-payments .status-pill.mixed{color: #647f99; background: #edf4f9;}
 .pg-payments .more-wrap{position: relative;}
-.pg-payments .more-menu{position: fixed; z-index: 50; top: 0; left: 0; width: 142px; padding: 5px; border: 1px solid #e1edf5; border-radius: 9px; background: #fff; box-shadow: 0 8px 24px rgb(1 33 105 / 15%);}
+.pg-payments .more-menu{position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; width: 142px; padding: 5px; border: 1px solid #e1edf5; border-radius: 9px; background: #fff; box-shadow: 0 8px 24px rgb(1 33 105 / 15%);}
+.pg-payments .more-menu.opens-above{top: auto; bottom: calc(100% + 4px);}
 .pg-payments .more-menu button{display: block; width: 100%; padding: 8px; border: 0; border-radius: 7px; color: #345b7e; text-align: left; background: transparent; font-size: 9px;}
 .pg-payments .more-menu button:hover{background: #f0f8fc;}
 .pg-payments .more-menu .danger-action{color: #c53742;}

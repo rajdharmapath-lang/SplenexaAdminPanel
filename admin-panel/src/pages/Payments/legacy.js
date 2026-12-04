@@ -469,23 +469,19 @@ const DAY_MS = 86400000;
     function closeFeeMenus() {
       document.querySelectorAll("[data-fee-menu]").forEach(menu => {
         menu.hidden = true;
-        menu.style.left = "";
-        menu.style.top = "";
+        menu.classList.remove("opens-above");
       });
       document.querySelectorAll('[data-action="more-fee"]').forEach(button => button.setAttribute("aria-expanded", "false"));
     }
     function positionFeeMenu(menu, button) {
+      const tableWrap = button.closest(".table-wrap");
       const buttonRect = button.getBoundingClientRect();
       const menuRect = menu.getBoundingClientRect();
-      const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
-      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-      const left = Math.max(8, Math.min(buttonRect.right - menuRect.width, viewportWidth - menuRect.width - 8));
-      const belowTop = buttonRect.bottom + 4;
-      const top = belowTop + menuRect.height <= viewportHeight - 8
-        ? belowTop
-        : Math.max(8, buttonRect.top - menuRect.height - 4);
-      menu.style.left = `${left}px`;
-      menu.style.top = `${top}px`;
+      const wrapRect = tableWrap.getBoundingClientRect();
+      menu.classList.toggle(
+        "opens-above",
+        buttonRect.bottom + menuRect.height + 4 > wrapRect.bottom,
+      );
     }
     function renderAccessProductOptions() {
       document.getElementById("access-product-options").innerHTML = products.map(product => `
