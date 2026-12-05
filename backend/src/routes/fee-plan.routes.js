@@ -9,6 +9,7 @@ router.get('/', feePlanController.getPublicPlans);
 
 adminRouter.use(requireQuestionBankAdmin);
 adminRouter.get('/', feePlanController.getAdminPlans);
+adminRouter.get('/payment-summary', feePlanController.getAdminPaymentSummary);
 adminRouter.post('/', feePlanController.saveAdminPlan);
 adminRouter.post('/access-grants', feePlanController.createAdminAccessGrants);
 adminRouter.get('/access-grants', feePlanController.getAdminAccessGrants);

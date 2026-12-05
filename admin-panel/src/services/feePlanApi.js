@@ -67,6 +67,31 @@ export async function loadAdminFeePlans(window) {
   return response.plans;
 }
 
+export async function loadAdminPaymentSummary({ range, from, to }, window) {
+  const query = new URLSearchParams({ range });
+  if (from) query.set('from', from);
+  if (to) query.set('to', to);
+  const response = await request(`${ADMIN_ENDPOINT}/payment-summary?${query}`, { window });
+  if (
+    !response ||
+    !Number.isFinite(response.revenue) ||
+    response.revenue < 0 ||
+    !Number.isSafeInteger(response.successfulPayments) ||
+    response.successfulPayments < 0 ||
+    !Number.isSafeInteger(response.pendingPayments) ||
+    response.pendingPayments < 0 ||
+    !Number.isFinite(response.pendingAmount) ||
+    response.pendingAmount < 0 ||
+    response.failedPayments !== null ||
+    response.failedPaymentTracking !== 'not_recorded' ||
+    !Number.isSafeInteger(response.activePaidEntitlements) ||
+    response.activePaidEntitlements < 0
+  ) {
+    throw new Error('Payment summary API returned invalid live payment data.');
+  }
+  return response;
+}
+
 export async function saveAdminFeePlan(plan, window) {
   const path = plan.id
     ? `${ADMIN_ENDPOINT}/${encodeURIComponent(plan.id)}`

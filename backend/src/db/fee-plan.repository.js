@@ -324,6 +324,61 @@ async function getActiveEntitlementsForAdmin() {
   }));
 }
 
+async function getPaymentRowsForWindow(table, timestampColumn, status, window) {
+  const pageSize = 1000;
+  const rows = [];
+  let offset = 0;
+  while (true) {
+    let query = supabase.getClient().from(table)
+      .select(`id, amount, ${timestampColumn}`)
+      .eq('status', status)
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (window.from) query = query.gte(timestampColumn, window.from);
+    if (window.to) query = query.lt(timestampColumn, window.to);
+    const page = await unwrap(query);
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+    offset += pageSize;
+  }
+}
+
+function sumPaymentAmounts(rows) {
+  const totalPaise = rows.reduce((total, row) => {
+    const amount = Number(row.amount);
+    if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(total + amount)) {
+      throw new Error('Payment records contain an invalid total amount.');
+    }
+    return total + amount;
+  }, 0);
+  return totalPaise / 100;
+}
+
+async function getAdminPaymentSummary(window) {
+  const client = supabase.getClient();
+  const [transactions, pendingOrders, entitlementCountResult] = await Promise.all([
+    getPaymentRowsForWindow('payment_transactions', 'captured_at', 'captured', window),
+    getPaymentRowsForWindow('payment_orders', 'created_at', 'created', window),
+    client.from('fee_plan_entitlements')
+      .select('id', { count: 'exact', head: true })
+      .gt('valid_until', new Date().toISOString()),
+  ]);
+  if (entitlementCountResult.error) throw entitlementCountResult.error;
+  if (!Number.isSafeInteger(entitlementCountResult.count) || entitlementCountResult.count < 0) {
+    throw new Error('Supabase did not return an exact active entitlement count.');
+  }
+
+  return {
+    revenue: sumPaymentAmounts(transactions),
+    successfulPayments: transactions.length,
+    pendingPayments: pendingOrders.length,
+    pendingAmount: sumPaymentAmounts(pendingOrders),
+    failedPayments: null,
+    failedPaymentTracking: 'not_recorded',
+    activePaidEntitlements: entitlementCountResult.count,
+  };
+}
+
 module.exports = {
   getAdminPlans,
   getPublishedPlans,
@@ -342,4 +397,5 @@ module.exports = {
   revokeAdminAccessGrant,
   getUserEntitlements,
   getActiveEntitlementsForAdmin,
+  getAdminPaymentSummary,
 };

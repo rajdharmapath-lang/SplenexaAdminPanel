@@ -96,7 +96,7 @@ function PaymentsPage() {
               </div>
             </section>
             <p className="mock-notice">
-              Illustrative mockup data only — payments, revenue, fee plans, and access records are not actual application data.
+              Summary cards, fee plans, and product access use live backend data. The transaction list and chart are illustrative previews.
             </p>
             <section className="summary-grid" aria-label="Payment summary">
               <article className="card summary-card">
@@ -110,14 +110,10 @@ function PaymentsPage() {
                     Total Revenue
                   </div>
                   <div className="summary-value" id="summary-revenue">
-                    ₹52,38,000
+                    —
                   </div>
-                  <div className="summary-meta">
-                    <span className="positive">
-                      ↑ 24%
-                    </span>
-                    {" "}
-                    vs previous period
+                  <div className="summary-meta" id="summary-revenue-meta">
+                    Captured in selected period
                   </div>
                 </div>
               </article>
@@ -133,14 +129,10 @@ function PaymentsPage() {
                     Successful Payments
                   </div>
                   <div className="summary-value" id="summary-success">
-                    718
+                    —
                   </div>
-                  <div className="summary-meta">
-                    <span className="positive">
-                      ↑ 18%
-                    </span>
-                    {" "}
-                    vs previous period
+                  <div className="summary-meta" id="summary-success-meta">
+                    Captured in selected period
                   </div>
                 </div>
               </article>
@@ -156,14 +148,14 @@ function PaymentsPage() {
                     Pending Payments
                   </div>
                   <div className="summary-value" id="summary-pending">
-                    0
+                    —
                   </div>
                   <div className="summary-meta">
                     <span className="attention" id="summary-pending-amount">
-                      ₹0
+                      ₹—
                     </span>
                     {" "}
-                    awaiting verification
+                    pending order value
                   </div>
                 </div>
               </article>
@@ -179,14 +171,10 @@ function PaymentsPage() {
                     Failed Payments
                   </div>
                   <div className="summary-value" id="summary-failed">
-                    50
+                    Not tracked
                   </div>
-                  <div className="summary-meta">
-                    <span className="negative">
-                      ↓ 12%
-                    </span>
-                    {" "}
-                    vs previous period
+                  <div className="summary-meta" id="summary-failed-meta">
+                    Payment failures are not persisted yet
                   </div>
                 </div>
               </article>
@@ -203,14 +191,10 @@ function PaymentsPage() {
                     Paid Product Access
                   </div>
                   <div className="summary-value" id="summary-entitlements">
-                    2,916
+                    —
                   </div>
-                  <div className="summary-meta">
-                    <span className="positive">
-                      ↑ 22%
-                    </span>
-                    {" "}
-                    active entitlements
+                  <div className="summary-meta" id="summary-entitlements-meta">
+                    Active paid entitlements
                   </div>
                 </div>
               </article>

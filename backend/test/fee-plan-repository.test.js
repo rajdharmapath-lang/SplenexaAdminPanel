@@ -64,6 +64,64 @@ test('active plan entitlements can be listed for the admin student directory', a
   }
 });
 
+test('admin payment summary aggregates captured and pending paise into rupees', async () => {
+  const filters = [];
+  const rowsByTable = {
+    payment_transactions: [
+      { id: 'txn-1', amount: 12500, captured_at: '2026-12-01T10:00:00.000Z' },
+      { id: 'txn-2', amount: 49900, captured_at: '2026-12-02T10:00:00.000Z' },
+    ],
+    payment_orders: [
+      { id: 'order-1', amount: 99900, created_at: '2026-12-02T10:00:00.000Z' },
+    ],
+  };
+  const client = {
+    from(table) {
+      const query = {
+        select(columns, options) {
+          filters.push([table, 'select', columns, options]);
+          return this;
+        },
+        eq(column, value) { filters.push([table, 'eq', column, value]); return this; },
+        gt(column, value) { filters.push([table, 'gt', column, value]); return this; },
+        gte(column, value) { filters.push([table, 'gte', column, value]); return this; },
+        lt(column, value) { filters.push([table, 'lt', column, value]); return this; },
+        order(column, options) { filters.push([table, 'order', column, options]); return this; },
+        range(from, to) { filters.push([table, 'range', from, to]); return this; },
+        then(resolve, reject) {
+          const result = table === 'fee_plan_entitlements'
+            ? { data: null, count: 4, error: null }
+            : { data: rowsByTable[table], error: null };
+          return Promise.resolve(result).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+  mock.method(supabase, 'getClient', () => client);
+
+  try {
+    assert.deepEqual(await repository.getAdminPaymentSummary({
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2026-12-03T00:00:00.000Z',
+    }), {
+      revenue: 624,
+      successfulPayments: 2,
+      pendingPayments: 1,
+      pendingAmount: 999,
+      failedPayments: null,
+      failedPaymentTracking: 'not_recorded',
+      activePaidEntitlements: 4,
+    });
+    assert.ok(filters.some(([table, method, column, value]) =>
+      table === 'payment_transactions' && method === 'eq' && column === 'status' && value === 'captured'));
+    assert.ok(filters.some(([table, method, column]) =>
+      table === 'payment_orders' && method === 'eq' && column === 'status'));
+  } finally {
+    mock.restoreAll();
+  }
+});
+
 test('admin plan read maps separate database prices to actual and offer values', async () => {
   const client = {
     from(table) {

@@ -92,6 +92,61 @@ test('public plan list returns only repository-published plan data', async () =>
   }
 });
 
+test('payment summary expands custom dates to an inclusive UTC date range', () => {
+  const result = controller.getPaymentSummaryWindow({
+    range: 'custom',
+    from: '2026-12-01',
+    to: '2026-12-03',
+  });
+  assert.deepEqual(result, {
+    window: {
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2026-12-04T00:00:00.000Z',
+    },
+  });
+});
+
+test('payment summary rejects invalid date ranges', () => {
+  assert.deepEqual(controller.getPaymentSummaryWindow({
+    range: 'custom',
+    from: '2026-02-30',
+    to: '2026-03-01',
+  }), { error: 'Choose a valid custom payment date range.' });
+  assert.deepEqual(controller.getPaymentSummaryWindow({ range: 'invalid' }), {
+    error: 'Select a valid payment reporting period.',
+  });
+});
+
+test('admin payment summary returns repository data for the requested period', async () => {
+  const summary = {
+    revenue: 1500,
+    successfulPayments: 2,
+    pendingPayments: 1,
+    pendingAmount: 499,
+    failedPayments: null,
+    failedPaymentTracking: 'not_recorded',
+    activePaidEntitlements: 3,
+  };
+  const repositoryMethod = mock.method(repository, 'getAdminPaymentSummary', async (window) => {
+    assert.deepEqual(window, {
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2026-12-02T00:00:00.000Z',
+    });
+    return summary;
+  });
+  const response = createResponse();
+
+  try {
+    await controller.getAdminPaymentSummary({
+      query: { range: 'custom', from: '2026-12-01', to: '2026-12-01' },
+    }, response, (error) => { throw error; });
+    assert.deepEqual(response.body, summary);
+    assert.equal(repositoryMethod.mock.callCount(), 1);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
 test('admin access grant validates users and persists product scopes with expiry', async () => {
   let savedGrants;
   mock.method(userRepository, 'listAppUsers', async () => [{ id: userId }]);

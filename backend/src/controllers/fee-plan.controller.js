@@ -109,6 +109,60 @@ function sendMigrationRequired(res) {
   });
 }
 
+function getPaymentSummaryWindow(query = {}) {
+  const range = query.range || '30';
+  const now = Date.now();
+  if (range === 'all') return { window: { from: null, to: null } };
+
+  if (range === 'custom') {
+    const { from, to } = query;
+    const isValidDate = (value) => {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const date = new Date(`${value}T00:00:00.000Z`);
+      return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+    };
+    if (!isValidDate(from) || !isValidDate(to) || from > to) {
+      return { error: 'Choose a valid custom payment date range.' };
+    }
+    const fromDate = new Date(`${from}T00:00:00.000Z`);
+    const toDate = new Date(`${to}T00:00:00.000Z`);
+    toDate.setUTCDate(toDate.getUTCDate() + 1);
+    return {
+      window: {
+        from: fromDate.toISOString(),
+        to: toDate.toISOString(),
+      },
+    };
+  }
+
+  if (!['7', '30', '90'].includes(range)) {
+    return { error: 'Select a valid payment reporting period.' };
+  }
+  const start = new Date(now - Number(range) * 86400000);
+  return {
+    window: {
+      from: start.toISOString(),
+      to: new Date(now).toISOString(),
+    },
+  };
+}
+
+async function getAdminPaymentSummary(req, res, next) {
+  const result = getPaymentSummaryWindow(req.query);
+  if (result.error) return res.status(400).json({ message: result.error });
+
+  try {
+    return res.json(await feePlanRepository.getAdminPaymentSummary(result.window));
+  } catch (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) {
+      return res.status(503).json({
+        message: 'Payment reporting is not set up yet. Apply the fee plans and checkout migration in Supabase.',
+      });
+    }
+    return next(error);
+  }
+}
+
 async function getPublicPlans(_req, res, next) {
   try {
     return res.json({ plans: await feePlanRepository.getPublishedPlans() });
@@ -483,6 +537,8 @@ async function revokeAdminAccessGrant(req, res, next) {
 
 module.exports = {
   getPublicPlans,
+  getAdminPaymentSummary,
+  getPaymentSummaryWindow,
   getAdminPlans,
   saveAdminPlan,
   deleteAdminPlan,

@@ -5,6 +5,7 @@ import {
   createAdminProductAccessGrants,
   deleteAdminFeePlan,
   loadAdminFeePlans,
+  loadAdminPaymentSummary,
   loadAdminProductAccessGrants,
   saveAdminFeePlan,
   updateAdminProductAccessGrants,
@@ -81,6 +82,7 @@ const DAY_MS = 86400000;
     let selectedTransactionId = null;
     let editingAccessUserId = null;
     let transactionPage = 1;
+    let summaryRequestId = 0;
     let toastTimer;
 
     function escapeHtml(value) {
@@ -211,6 +213,7 @@ const DAY_MS = 86400000;
       window.sessionStorage.setItem("fmge-question-bank-subjects", JSON.stringify(catalog.subjects));
       window.sessionStorage.setItem("fmge-question-bank-tests", JSON.stringify(catalog.tests));
       syncQuestionBankProducts();
+      if (plansLoaded) renderFees();
     }
     function closeModals() {
       document.querySelectorAll(".modal-backdrop.is-open").forEach(modal => modal.classList.remove("is-open"));
@@ -833,20 +836,46 @@ const DAY_MS = 86400000;
       document.body.style.overflow = "hidden";
       document.querySelector("#transaction-modal [data-close-modal]").focus();
     }
-    function updateSummary() {
-      const inPeriod = transactions.filter(inDateRange);
-      const successful = inPeriod.filter(transaction => transaction.status === "Success");
-      const pending = inPeriod.filter(transaction => transaction.status === "Pending");
-      const failed = inPeriod.filter(transaction => transaction.status === "Failed");
-      const revenue = successful.reduce((sum, transaction) => sum + transaction.amount, 0);
-      const pendingAmount = pending.reduce((sum, transaction) => sum + transaction.amount, 0);
-      const activeCount = entitlements.filter(item => item.status === "Active").length;
-      document.getElementById("summary-revenue").textContent = formatRupees(revenue);
-      document.getElementById("summary-success").textContent = String(successful.length);
-      document.getElementById("summary-pending").textContent = String(pending.length);
-      document.getElementById("summary-pending-amount").textContent = formatRupees(pendingAmount);
-      document.getElementById("summary-failed").textContent = String(failed.length);
-      document.getElementById("summary-entitlements").textContent = activeCount.toLocaleString("en-IN");
+    function clearSummaryValues() {
+      document.getElementById("summary-revenue").textContent = "—";
+      document.getElementById("summary-success").textContent = "—";
+      document.getElementById("summary-pending").textContent = "—";
+      document.getElementById("summary-pending-amount").textContent = "₹—";
+      document.getElementById("summary-entitlements").textContent = "—";
+    }
+    async function updateSummary() {
+      const requestId = ++summaryRequestId;
+      const range = document.getElementById("date-range").value;
+      const from = document.getElementById("date-from").value;
+      const to = document.getElementById("date-to").value;
+      if (range === "custom" && (!from || !to)) {
+        clearSummaryValues();
+        document.getElementById("summary-revenue-meta").textContent = "Choose a date range";
+        document.getElementById("summary-success-meta").textContent = "Choose a date range";
+        return;
+      }
+      if (range === "custom" && from > to) {
+        clearSummaryValues();
+        return;
+      }
+
+      clearSummaryValues();
+      try {
+        const summary = await loadAdminPaymentSummary({ range, from, to }, window);
+        if (requestId !== summaryRequestId) return;
+        const periodLabel = range === "all" ? "All recorded time" : "Selected period";
+        document.getElementById("summary-revenue").textContent = formatRupees(summary.revenue);
+        document.getElementById("summary-revenue-meta").textContent = `Captured payments · ${periodLabel.toLowerCase()}`;
+        document.getElementById("summary-success").textContent = summary.successfulPayments.toLocaleString("en-IN");
+        document.getElementById("summary-success-meta").textContent = `Captured · ${periodLabel.toLowerCase()}`;
+        document.getElementById("summary-pending").textContent = summary.pendingPayments.toLocaleString("en-IN");
+        document.getElementById("summary-pending-amount").textContent = formatRupees(summary.pendingAmount);
+        document.getElementById("summary-entitlements").textContent = summary.activePaidEntitlements.toLocaleString("en-IN");
+      } catch (error) {
+        if (requestId !== summaryRequestId) return;
+        console.error("Could not load live payment summary.", error);
+        showToast(`Live payment summary could not be loaded: ${error.message}`);
+      }
     }
 
     document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => setTab(button.dataset.tab)));
@@ -1335,6 +1364,11 @@ const DAY_MS = 86400000;
     renderCoupons();
     updateSummary();
     renderChart();
+    refreshQuestionBankProducts()
+      .catch(error => {
+        console.error("Could not load Question Bank products for fee plans.", error);
+        showToast(`Question Bank products could not be loaded: ${error.message}`);
+      });
     reloadFeePlans()
       .then(() => renderAccessTable())
       .catch(error => {
