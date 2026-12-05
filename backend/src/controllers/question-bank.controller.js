@@ -310,6 +310,14 @@ async function getAppCatalog(req, res, next) {
   }
 }
 
+async function getAppProductNames(_req, res, next) {
+  try {
+    return res.json({ products: await questionBankRepository.getProductNames() });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function getAdminCatalog(_req, res, next) {
   try {
     return res.json(await questionBankRepository.getCatalog());
@@ -351,6 +359,7 @@ module.exports = {
   getAdminSession,
   logoutAdmin,
   getAppCatalog,
+  getAppProductNames,
   getAdminCatalog,
   saveAdminCatalog,
 };

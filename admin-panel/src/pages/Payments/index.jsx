@@ -916,6 +916,15 @@ function PaymentsPage() {
                 </label>
                 <input className="form-control" id="access-validity" name="validity" type="number" min="1" step="1" required />
               </div>
+              <div className="form-field full">
+                <label htmlFor="access-expiry-preview">
+                  Expiry date
+                </label>
+                <input className="form-control" id="access-expiry-preview" type="date" readOnly />
+                <span className="form-hint">
+                  Calculated from the activation date and validity period.
+                </span>
+              </div>
             </div>
             <div className="modal-footer">
               <button className="button button-secondary" type="button" data-close-modal="">

@@ -22,6 +22,7 @@ const signupRateLimit = rateLimit({
 });
 
 router.get('/', requireAuth, questionBankController.getAppCatalog);
+router.get('/products', requireAuth, questionBankController.getAppProductNames);
 
 adminRouter.post('/login', loginRateLimit, questionBankController.loginAdmin);
 adminRouter.post('/signup', signupRateLimit, questionBankController.signUpAdmin);

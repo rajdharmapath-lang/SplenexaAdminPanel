@@ -90,3 +90,20 @@ test('Question Bank catalog still returns all product content for a purchased pr
     mock.restoreAll();
   }
 });
+
+test('App product-name endpoint returns IDs and display names for access details', async () => {
+  const products = [
+    { id: 'product-1', name: 'FMGE Practice' },
+    { id: 'product-2', name: 'Subject Tests' },
+  ];
+  mock.method(questionBankRepository, 'getProductNames', async () => products);
+  const response = createResponse();
+
+  try {
+    await controller.getAppProductNames({}, response, (error) => { throw error; });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.body.products, products);
+  } finally {
+    mock.restoreAll();
+  }
+});

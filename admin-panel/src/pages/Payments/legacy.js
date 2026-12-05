@@ -519,6 +519,20 @@ const DAY_MS = 86400000;
         return `<div class="product-choice"><label><input type="checkbox" name="accessStudents" value="${escapeHtml(String(student.id))}"> ${escapeHtml(String(student.name || "Name not provided").trim())} · ${escapeHtml(mobile)}</label></div>`;
       }).join("") : '<span class="plan-product-empty">No App users found.</span>';
     }
+    function updateAccessExpiryPreview() {
+      const start = document.getElementById("access-start").value;
+      const validityDays = Number(document.getElementById("access-validity").value);
+      const preview = document.getElementById("access-expiry-preview");
+      if (!start || !Number.isSafeInteger(validityDays) || validityDays < 1) {
+        preview.value = "";
+        return;
+      }
+      const startsAtMs = new Date(`${start}T00:00:00`).getTime();
+      const expiry = new Date(startsAtMs + validityDays * 86400000);
+      preview.value = Number.isFinite(expiry.getTime())
+        ? `${expiry.getFullYear()}-${String(expiry.getMonth() + 1).padStart(2, "0")}-${String(expiry.getDate()).padStart(2, "0")}`
+        : "";
+    }
     function populateAccessEdit(userId) {
       const userGrants = accessGrants.filter(grant =>
         grant.studentId === userId && grant.status !== "Revoked"
@@ -578,6 +592,7 @@ const DAY_MS = 86400000;
       const dateGrant = userGrants[0];
       document.getElementById("access-start").value = toDateInputValue(dateGrant.start);
       document.getElementById("access-validity").value = String(dateGrant.validity);
+      updateAccessExpiryPreview();
       document.getElementById("access-products-dropdown").open = true;
       document.getElementById("access-products-summary").textContent =
         `${grantsByProduct.size} product${grantsByProduct.size === 1 ? "" : "s"} selected`;
@@ -607,6 +622,7 @@ const DAY_MS = 86400000;
       document.getElementById("access-product-options").textContent = "Loading products…";
       document.getElementById("access-start").value = daysAgo(0);
       document.getElementById("access-validity").value = "365";
+      updateAccessExpiryPreview();
       document.getElementById("access-modal").classList.add("is-open");
       document.body.style.overflow = "hidden";
       document.getElementById("access-students-dropdown").querySelector("summary").focus();
@@ -637,7 +653,14 @@ const DAY_MS = 86400000;
         }
       }
     }
+    document.getElementById("access-form").addEventListener("input", event => {
+      if (event.target.matches("#access-start, #access-validity")) updateAccessExpiryPreview();
+    });
     document.getElementById("access-form").addEventListener("change", event => {
+      if (event.target.matches("#access-start, #access-validity")) {
+        updateAccessExpiryPreview();
+        return;
+      }
       if (!event.target.matches('input[name="accessStudents"], input[name="accessPlans"], input[name="accessProducts"]')) return;
       const selectedStudentCount = document.querySelectorAll('#access-student-options input[name="accessStudents"]:checked').length;
       const selectedPlanCount = document.querySelectorAll('#access-plan-options input[name="accessPlans"]:checked').length;
