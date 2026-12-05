@@ -111,3 +111,11 @@ the API creates or loads the corresponding database user and returns a signed
 API session token. The Expo app stores that token in SecureStore; the
 `super-worker` Edge Function validates it before reading or updating only that
 user's profile.
+
+The mobile AI Search uses the authenticated `POST /api/ai-search` endpoint.
+Configure a Google AI Studio key as `AI_API_KEY` only in the backend
+environment. The default provider is Gemini's OpenAI-compatible endpoint, and
+the default model is `gemini-3.1-flash-lite`; optionally set `AI_API_URL` and
+`AI_MODEL` to another compatible endpoint and model. Model access and free-tier
+quotas depend on the Google AI Studio project. Never add AI provider
+credentials to `frontend/.env` or the mobile app.
